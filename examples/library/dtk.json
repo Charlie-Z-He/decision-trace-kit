@@ -1,0 +1,49 @@
+{
+  "schema": "dtk-config-v1",
+  "project": "山茶社区图书室（虚构示例）",
+  "domains": [
+    "catalog",
+    "lending",
+    "space",
+    "events"
+  ],
+  "deliverables": {
+    "website": [
+      "lending",
+      "catalog"
+    ],
+    "handbook": [
+      "space",
+      "events",
+      "lending"
+    ]
+  },
+  "task_deliverables": {
+    "W01": "website",
+    "H01": "handbook"
+  },
+  "task_pattern": "[A-Z][0-9]{2}",
+  "paths": {
+    "handoff": null,
+    "obligations": "obligations",
+    "scope": "obligations/scope"
+  },
+  "matching": {
+    "model": "fake-lexical（示例假匹配器）",
+    "prompt_version": "dispatch-v4"
+  },
+  "handling": {
+    "db": "handling.sqlite3",
+    "secretary": "desk-secretary",
+    "fallbacks": [
+      "desk-coordinator"
+    ]
+  },
+  "brief": {
+    "max_chars": 1400,
+    "blocks": [
+      "先核本次用途和验收，再看下列必读。",
+      "查原话：python -m dtk scope --fragment 片段号"
+    ]
+  }
+}

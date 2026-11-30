@@ -1,0 +1,211 @@
+# decision-trace-kit
+
+[简体中文](README.zh-CN.md)
+
+decision-trace-kit is a stdlib-only Python toolkit for projects where a person makes decisions in
+chat and AI agents carry out the work. It records every decision word for word and checks that none
+are dropped. Before each task is handed out, it gives the worker only the few decisions that apply,
+without pasting the whole history. You can check that it works with the 55 tests and a scripted
+end-to-end drill on a fictional project; both run offline with no model and no API key
+(`python -B -m unittest discover -s tests`, `python examples/library/drill.py`).
+
+**Origin.** The kit was distilled from the coordination tooling of a private project in which
+several AI agents worked together. The code was written by AI models, working to the author's
+requirements, rule design and acceptance criteria. The numbers in the design notes come from that
+project's own runs.
+
+> **Documentation language.** This README is in English. Everything under `docs/`, the CLI messages
+> and the code comments are currently in **Chinese** only. The table at the end of this page says what
+> each document covers.
+
+## The problem
+
+A long-running project builds up hundreds of rulings: "use X, not Y", "change that to Z", "we will
+decide this later". Three things go wrong:
+
+1. **Decisions get lost.** A ruling made in one conversation never reaches the person or agent who
+   later builds the feature.
+2. **Too much gets recorded to be useful.** Once there are hundreds of rulings, handing a worker
+   all of them means the one that matters is buried, or a superseded one is followed by mistake.
+3. **Tokens are wasted.** Pasting the whole decision log into every task is expensive, and it
+   still doesn't guarantee the right ruling gets read.
+
+The kit came out of a real project, and it addresses each problem separately:
+
+| Goal | What the kit does |
+|---|---|
+| Don't lose decisions | Every ruling is filed the moment it is made and recorded verbatim (question and answer). Coverage is checked **per sentence fragment of the original wording**, not "some document mentions it somewhere". Uncovered fragments, overdue open questions and ledger mismatches are reported. An optional per-domain switch blocks new work until the gaps are fixed. |
+| Find the one that matters | Before a task is dispatched, a **small model** reads a one-line-per-ruling catalog plus the task package. It returns two tiers of IDs: *must* and *maybe*. Scripts then drop invalid IDs and apply the **registered** supersede/narrow/supplement relations. They attach the exact wording and put only *must* items on a capped first screen (≤1,400 chars). |
+| Don't waste tokens | Indexing, deduplication, validation and ranking run locally in Python. The model reads only the catalog and what is actually shown. After the task, the worker labels each must-read ruling *used / relevant but didn't change anything / not relevant*. Those labels go into **statistics only**, so you can measure over-fetching without letting a worker quietly weaken a rule. |
+
+The matching step can be swapped out. The included drill uses a deterministic fake matcher, so it
+runs with **no model and no network**.
+
+## How it fits together
+
+```
+ruling ──submit──▶ handoff dir (outside any git worktree) ──receive──▶ receipts DB
+   │                 (a "to be split" ledger row is written in the same transaction)
+   │
+   │          ledger check: coverage by fragment of the original wording
+   │          → uncovered / overdue open questions / ledger mismatch
+   │          (blocking is opt-in per domain; report-only by default)
+   ▼
+sync: mechanical catalog row per ruling       rulings a person has read → fragments, scope, relations
+   │                                                                   │
+   ▼                                                                   ▼
+dispatch draft + task package ──dispatch start──▶ plain-text request (instructions + package + catalog)
+                                       │   matcher (small model; the drill uses a fake one)
+                                       ▼   returns only {"must": [ids], "maybe": [ids]}
+       dispatch finish: drop invalid IDs → merge script hits → follow registered relations
+                                       ▼
+       attachment (verbatim wording, provenance, relation notes)
+       + first screen "N must-read, K on this page" (≤1,400 chars)
+                                       ▼
+       dispatch seal ──▶ final dispatch order (attachment path + SHA-256 appended)
+                                       ▼
+       [optional handling ledger: named claim, takeover with generation counter,
+        stale results rejected, sealed text verified before sending]
+                                       ▼
+       worker's final report labels every must-read item; missing items are listed
+                                       ▼
+       review receive (incomplete labels rejected; duplicates counted once) ──▶ review table
+```
+
+## Five-minute start
+
+Requirements are listed in the next section. From the repository root:
+
+```powershell
+python examples/library/drill.py
+```
+
+The drill builds a fictional project, a small community library, in a fresh temporary directory
+and walks the whole chain:
+
+- It submits five rulings and one open question. A ruling that says "correction" but is declared
+  as new is refused until confirmed.
+- It checks coverage and finds that one three-part answer was registered with only two
+  obligations, naming the missing sentence.
+- It shows the blocking switch.
+- It builds the catalog.
+- It matches two dispatch orders. One shows a *narrow* and a *supplement* relation pulling in
+  related rulings. The other shows a superseded ruling being filtered out and redirected to its
+  successor.
+- It receives two worker reports. A report with a missing label is rejected first, and a
+  resubmitted report is counted once.
+- It writes the statistics table and scores against example answers.
+- It runs the handling ledger: claim, takeover (generation 1 → 2), a stale result rejected, a send
+  refused before sealing, the sealed order verified, and the attachment read back.
+- It shows the stop gate.
+
+Run the tests:
+
+```powershell
+python -B -m unittest discover -s tests
+```
+
+On a console that isn't UTF-8 (for example Git Bash on Chinese Windows, or a minimal Linux locale),
+Chinese output may look garbled. Set `PYTHONUTF8=1` or run `python -X utf8 …`.
+
+### Using it in your own project
+
+1. Copy `examples/library/dtk.json` and edit the domains, deliverables, task-ID pattern and
+   task → deliverable map. `docs/接入指南.md` explains every field.
+2. Create `obligations/` and `obligations/scope/` next to the config.
+3. Choose a handoff directory **outside any git worktree**: set `paths.handoff` or the
+   `DTK_HANDOFF_DIR` environment variable.
+4. File rulings and check coverage:
+
+```powershell
+python -m dtk --config dtk.json submit --type ruling --line desk --domain lending --subject "…" --witness "…" --session "…" --question "…" --answer "…" --receipt-relation new
+python -m dtk --config dtk.json ledger check
+```
+
+5. To use a real model as the matcher, use `--matcher command:"<your command with {request} {result}>"`
+   or write a `dtk.matcher.Matcher` subclass. `examples/matchers/anthropic_messages.py` is an
+   untested example that uses the official `anthropic` SDK.
+
+`python -m dtk --help` lists all commands: submit, receive, resolve, pending, witness-check, ledger,
+gate, relations, sync, scope, score, match, dispatch, review, orphans, search and brief.
+
+## Requirements
+
+- **Python 3.11 or newer.** The package refuses to import on older versions. Tested on CPython 3.12
+  on Windows 11.
+- **SQLite with FTS5**, through the standard `sqlite3` module. Official CPython builds for Windows
+  and macOS include it, and so do most Linux distributions.
+- **No third-party packages** are needed to run the toolkit, the tests or the drill. Optional extras:
+  - `markdown-it-py`: makes the orphan checker's Markdown link parsing exactly CommonMark. A stdlib
+    fallback is used when it is absent.
+  - `anthropic`: only for `examples/matchers/anthropic_messages.py`.
+- **git** on `PATH` for the orphan-check and close-out tests.
+- **Hard links.** Fixed files are published with `os.link` inside the same directory, which gives
+  atomic create-if-absent. File systems without hard links (FAT32/exFAT, some network shares) are
+  not supported for the handoff, dispatch or output directories.
+- **Handoff and output directories must not be inside a git worktree** (a deliberate guard). Tests
+  and the drill use the system temp directory. If your `TMP`/`TEMP` happens to be inside a
+  worktree, point it elsewhere.
+- **Unicode file names.** The drill writes files with Chinese names (for example the statistics
+  table), so the file system must accept them. Paths may contain non-ASCII characters and spaces.
+  Nothing assumes a drive letter or Windows-style paths, but **the suite has not yet been run on
+  Linux or macOS**.
+- **Line endings.** Example ruling files are hashed byte for byte. `.gitattributes` turns off
+  newline conversion for them. If you copy the repository by other means and newlines change, the
+  example hashes will not match.
+
+## What is not included
+
+The original project had a controlled dispatch channel: authorization policy, stop database, sender
+and per-session identity witness. It also had cross-machine transport over git and deliverable
+probes that grade each obligation against a released build. These are tied to that deployment and
+are **not** included. The kit leaves small seams for them instead: a stop gate (`check(line)`), a
+notify hook, a witness hook, and `receive_record()` for any transport. `docs/已知限制.md` lists
+everything that was left out and the places where the source itself was still unsettled.
+
+## Documentation (Chinese)
+
+| Document | Contents |
+|---|---|
+| [docs/概念.md](docs/概念.md) | Concepts: receipts and fragments, obligations and exemptions, coverage, minor and open items, supersede relations, scope, two-tier matching, attachment and first screen, after-the-fact relevance, held-out blind tests, orphan check, blocking switch |
+| [docs/接入指南.md](docs/接入指南.md) | Integration guide: every config field, directory layout, every command, wiring into your own dispatch flow, plugging in a real model |
+| [docs/设计取舍与实测教训.md](docs/设计取舍与实测教训.md) | Design trade-offs and measured lessons from the original project, including approaches that failed |
+| [docs/已知限制.md](docs/已知限制.md) | Known limitations and open disagreements in the source |
+| [docs/来源说明.md](docs/来源说明.md) | Provenance: which source commit each module came from, and what was changed or omitted |
+| [docs/文档仓规程模板.md](docs/文档仓规程模板.md) | A template for the companion documentation-repository rules (two status axes, single source of truth, size limits, "file the ruling before acceptance", …) |
+
+## Repository layout
+
+```
+dtk/                 the toolkit (CLI: python -m dtk)
+  intake.py          receipts, return receipts, queue, witness gate, pre-cutover receipts
+  ledger.py          "to be split" ledger, fragment coverage, open-item deadlines, blocking switch
+  relations.py       receipt-level relations (replace / narrow / supplement)
+  scope.py terms.py  lookup of reviewed fragments by deliverable, path, topic (the script path)
+  catalog.py         mechanical catalog, matcher request, two-tier result validation, attachment
+  matcher.py         pluggable matchers: FakeMatcher (deterministic), CommandMatcher (external)
+  dispatch.py        pre-dispatch matching flow (start/claim/tick/finish/seal), stop gate
+  handling.py        optional handling ledger: claim, takeover generations, seal registry
+  review.py          after-the-fact relevance intake, attachment read-back, statistics table
+  score.py           scoring against fixed answers (strict / overlap, one-to-one)
+  orphans.py         orphan modules and documents at a fixed commit
+  search.py          ruling-list search
+  brief.py           capped start-of-task brief
+  sync.py            mechanical catalog rows from received rulings
+  prompts/dispatch-v4.txt  matcher instructions
+examples/library/    fictional example project and the drill
+examples/matchers/   example matcher using Claude Haiku 5.5 (the only file needing a third-party package)
+tests/               unit and end-to-end tests (stdlib only)
+docs/                documentation (Chinese)
+```
+
+## Provenance
+
+Extracted and generalized from the coordination tooling of a private multi-agent project (see
+**Origin** above). The code follows the released version of that tooling. The documentation-repository rules come from that project's
+governance documents. The kit contains none of that project's rulings, conversations, hosts or
+product content, and all example data was written from scratch. See `docs/来源说明.md`.
+
+## License
+
+Released under the [MIT License](LICENSE). Copyright (c) 2026 Charlie Z He.

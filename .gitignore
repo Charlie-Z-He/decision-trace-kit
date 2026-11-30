@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Drill and local runs. The drill writes to the system temp dir by default;
+# these cover `--out` targets and local caches if someone points them here.
+/drill-out/
+/out/
+*.sqlite3
+*.sqlite
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+dtk-scope/

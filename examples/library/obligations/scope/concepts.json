@@ -1,0 +1,33 @@
+{
+  "terms": {
+    "loan-period": [
+      "借期",
+      "借阅期限",
+      "借多久"
+    ],
+    "reminder": [
+      "提醒",
+      "到期通知"
+    ],
+    "fine": [
+      "罚款",
+      "逾期"
+    ],
+    "room-booking": [
+      "活动室",
+      "预约"
+    ]
+  },
+  "parents": {},
+  "paths": {
+    "site/loans/": [
+      "loan-period",
+      "reminder"
+    ],
+    "handbook/rooms.md": [
+      "room-booking"
+    ]
+  },
+  "path_aliases": {},
+  "exclusions": []
+}

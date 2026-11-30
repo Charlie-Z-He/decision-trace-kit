@@ -1,0 +1,21 @@
+{
+  "id": "20310301T020000Z-desk-0a1b2c3d",
+  "type": "ruling",
+  "time": "2031-03-01T10:00:00+08:00",
+  "domains": [
+    "lending"
+  ],
+  "subject": "【主要】借阅期限与到期提醒",
+  "witness": "前台线",
+  "session": "示例会话-1",
+  "question": "网站上显示的借期按多少天？到期要不要提醒？逾期罚不罚款？",
+  "answer": "借期一律 21 天；到期前 3 天发提醒；逾期不罚款。",
+  "receipt_relation": {
+    "kind": "new",
+    "old": []
+  },
+  "line": "desk",
+  "relation": "unclassified",
+  "rule_ids": [],
+  "priority": "normal"
+}

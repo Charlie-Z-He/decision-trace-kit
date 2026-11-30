@@ -1,0 +1,2 @@
+{"answer": "借期一律 21 天；到期前 3 天发提醒；逾期不罚款。", "domains": ["lending"], "id": "20310301T020000Z-desk-0a1b2c3d", "question": "网站上显示的借期按多少天？到期要不要提醒？逾期罚不罚款？", "sha256": "fab689c3641fb13c74cf265d392badb117f5dd8aa5cf962449313896ccaadc7d", "subject": "【主要】借阅期限与到期提醒"}
+{"answer": "活动室只接受当面预约，在前台登记。", "domains": ["space"], "id": "20310304T020000Z-desk-3d4e5f60", "question": "活动室怎么预约？", "sha256": "909b34f93d242f79f135461833981a7c244d89ad2ce3d7e8316b4d14ef5352f7", "subject": "【主要】活动室预约方式"}

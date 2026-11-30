@@ -1,0 +1,23 @@
+{
+  "id": "20310303T020000Z-desk-2c3d4e5f",
+  "type": "ruling",
+  "time": "2031-03-03T10:00:00+08:00",
+  "domains": [
+    "lending"
+  ],
+  "subject": "【次要】提醒渠道",
+  "witness": "前台线",
+  "session": "示例会话-1",
+  "question": "到期提醒用短信还是邮件？",
+  "answer": "提醒只发邮件，不发短信。",
+  "receipt_relation": {
+    "kind": "supplement",
+    "old": [
+      "20310301T020000Z-desk-0a1b2c3d"
+    ]
+  },
+  "line": "desk",
+  "relation": "unclassified",
+  "rule_ids": [],
+  "priority": "normal"
+}

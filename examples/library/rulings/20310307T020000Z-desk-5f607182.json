@@ -1,0 +1,15 @@
+{
+  "id": "20310307T020000Z-desk-5f607182",
+  "type": "question",
+  "time": "2031-03-07T10:00:00+08:00",
+  "domains": [
+    "events"
+  ],
+  "subject": "周末开放时段是否延长",
+  "question": "周末开放时段要不要延长到晚上八点？",
+  "trigger": "volunteer-roster-ready",
+  "line": "desk",
+  "relation": "unclassified",
+  "rule_ids": [],
+  "priority": "normal"
+}

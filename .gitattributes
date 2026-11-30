@@ -1,0 +1,3 @@
+* text=auto eol=lf
+# 示例原件的字节参与 SHA-256 校验，签出时不得改换行。
+examples/library/rulings/*.json -text

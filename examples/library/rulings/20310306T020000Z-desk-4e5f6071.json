@@ -1,0 +1,23 @@
+{
+  "id": "20310306T020000Z-desk-4e5f6071",
+  "type": "ruling",
+  "time": "2031-03-06T10:00:00+08:00",
+  "domains": [
+    "space"
+  ],
+  "subject": "【主要】更正：活动室改为网上预约",
+  "witness": "前台线",
+  "session": "示例会话-1",
+  "question": "活动室预约要不要搬到网上？",
+  "answer": "活动室改为网上预约，不再接受当面预约。",
+  "receipt_relation": {
+    "kind": "replace",
+    "old": [
+      "20310304T020000Z-desk-3d4e5f60"
+    ]
+  },
+  "line": "desk",
+  "relation": "unclassified",
+  "rule_ids": [],
+  "priority": "normal"
+}

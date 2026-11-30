@@ -1,0 +1,21 @@
+{
+  "id": "20310304T020000Z-desk-3d4e5f60",
+  "type": "ruling",
+  "time": "2031-03-04T10:00:00+08:00",
+  "domains": [
+    "space"
+  ],
+  "subject": "【主要】活动室预约方式",
+  "witness": "前台线",
+  "session": "示例会话-1",
+  "question": "活动室怎么预约？",
+  "answer": "活动室只接受当面预约，在前台登记。",
+  "receipt_relation": {
+    "kind": "new",
+    "old": []
+  },
+  "line": "desk",
+  "relation": "unclassified",
+  "rule_ids": [],
+  "priority": "normal"
+}

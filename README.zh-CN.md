@@ -1,0 +1,112 @@
+# decision-trace-kit
+
+[English](README.md)
+
+把“用户说过的决定和讨论过的事”入账、对账，并在派工前把**真正相关的那几条**连同原话交给执行方的一套脚本和规程。
+
+它要解决三件事（来自原项目用户的原话）：
+
+1. **避免遗漏**过往决策或者讨论过的东西；
+2. **避免记录太多而参考不到真正相关的那个**；
+3. 与此同时，**避免 token 浪费**。
+
+对应的做法：每条裁定一进门就入账，按原话片段算覆盖，不靠人记得补登（防漏）；派工前由一个小模型读一页机械目录挑原件号，脚本再按登记的取代关系出原文，首屏有上限，只有“必须看”进首屏（防淹没）；索引、去重、校验、排序都在本地脚本里做，模型只读目录和实际展示的内容（省 token）。
+
+只依赖 **Python 3.11+ 标准库**（SQLite 需带 FTS5，CPython 官方发行版自带）。`markdown-it-py` 可选，仅让孤儿检查的 Markdown 解析与 CommonMark 完全一致。
+
+## 整体流程
+
+```
+用户裁定 ──submit──▶ 交接目录 requests/<收件号>.json ──receive──▶ 收件库
+   │                    （同一事务写待拆台账行）                       │
+   │                                                                  ▼
+   │            ledger check：按原话片段对账 ── 未覆盖 / 未决到期 / 账源不符
+   │            （拦截开关按领域开启；默认只报告）
+   ▼
+sync：机械编目录（标题、所答问题、答复、领域）      人读过的原件 → 片段、适用范围、取代关系
+   │                                                                  │
+   ▼                                                                  ▼
+派工草稿 + 工作包 ──dispatch start──▶ 纯文本请求（指令 + 工作包 + 全目录）
+                                         │  匹配器（小模型；示例里是确定性假匹配器）
+                                         ▼  只回 {"must":[编号], "maybe":[编号]}
+              dispatch finish：剔除坏编号 → 并入脚本按范围取到的片段 → 按登记沿革转向现行件
+                                         ▼
+              随单附件（逐字原话、出处、沿革说明）+ 首屏“必读共 N 条，本页 K 条”（≤1,400 字）
+                                         ▼
+                         dispatch seal ──▶ 派工单（附件路径与 SHA-256 附在正文末尾）
+                                         ▼
+       [可选的办理登记：实名领取、接管代次、迟到结果不采用、发送前核对封单正文]
+                                         ▼
+       工作线最终回报：对每件必读判“用上了／相关但没改变做法／不相关”，另报缺件
+                                         ▼
+              review receive（缺判、多判退回；重复只记一次）──▶ review table：统计表
+```
+
+## 五分钟上手
+
+```powershell
+git clone <本仓库> decision-trace-kit
+cd decision-trace-kit
+python examples/library/drill.py
+```
+
+演练在一个新的临时目录里跑完整条链：提交 5 条虚构裁定和 1 个未决问题 → 对账（指出一段三项要求的原话只登记了两项）→ 演示拦截开关 → 机械编目录 → 两张派工单的匹配、随单附件和首屏（一张演示局部改用与补充，一张演示完全取代）→ 两份回报（先交一份缺判的被退回）→ 统计表 → 按示例答案评分 → 办理登记（领取、接管代次 1→2、旧代次结果不采用、封单前送发被拒、封单后校验通过、工作线读回附件）→ 停工接缝。
+
+控制台不是 UTF-8 时（例如中文 Windows 上的 Git Bash）中文输出可能乱码，设 `PYTHONUTF8=1` 或用 `python -X utf8` 运行。环境要求（Python 版本、硬链接、交接目录不得在 Git 工作树内等）见英文 README 的 Requirements 一节。不需要模型或网络。
+
+跑测试：
+
+```powershell
+python -B -m unittest discover -s tests
+```
+
+在你的项目里用：复制 `examples/library/dtk.json` 改成自己的领域、交付物和任务映射，建好 `obligations/` 与 `obligations/scope/` 目录，然后
+
+```powershell
+python -m dtk --config dtk.json submit --type ruling --line desk --domain lending --subject "…" --witness "…" --session "…" --question "…" --answer "…" --receipt-relation new
+python -m dtk --config dtk.json ledger check
+```
+
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| [docs/概念.md](docs/概念.md) | 收件与原话片段、义务与豁免、覆盖、次要与未决、取代关系、适用范围、两档匹配、随单附件与首屏、事后相关性、留出题盲测、孤儿检查、拦截开关 |
+| [docs/接入指南.md](docs/接入指南.md) | 配置逐项说明、目录约定、每个命令、怎样接进自己的派工流程、怎样接真实小模型 |
+| [docs/设计取舍与实测教训.md](docs/设计取舍与实测教训.md) | 为什么这样设计，原项目实测数字，走不通的路 |
+| [docs/已知限制.md](docs/已知限制.md) | 没做的事、来源里仍有分歧的地方 |
+| [docs/来源说明.md](docs/来源说明.md) | 来自哪个提交，哪些迁入、改动或略去 |
+| [docs/文档仓规程模板.md](docs/文档仓规程模板.md) | 与脚本配套的文档仓维护规程（状态两轴、单一来源、体积、收件先于验收…） |
+
+## 仓库结构
+
+```
+dtk/                 工具包（命令行入口 python -m dtk）
+  intake.py          收件、回执、待办队列、亲见门禁
+  ledger.py          待拆台账、片段覆盖、未决到期、拦截开关、门禁报告
+  relations.py       原件级取代关系（完全取代／局部改用／补充）
+  scope.py terms.py  按交付物、路径、话题反查已核片段（脚本这一路）
+  catalog.py         机械目录、匹配请求、两档结果校验、合并、附件与首屏、逐级定位漏件
+  matcher.py         可插拔匹配器：FakeMatcher（确定性）、CommandMatcher（外部命令）
+  dispatch.py        派工前匹配流程（start/claim/tick/finish/seal），停工接缝
+  handling.py        可选的办理登记：实名领取、接管代次、封单登记与发送前校验
+  review.py          事后相关性入账、附件读回与统计表
+  score.py           固定答案评分（严格／放宽，一对一）
+  orphans.py         固定提交上的孤儿模块与文档
+  search.py          裁决清单检索
+  brief.py           有上限的开工简报
+  sync.py            把已收裁定机械编入目录
+  prompts/dispatch-v4.txt  匹配指令
+examples/library/    虚构示例项目与演练脚本
+examples/matchers/   接 Claude Haiku 5.5 的匹配器示例（唯一需要第三方包的文件）
+tests/               单元与端到端测试（只用标准库）
+docs/                文档
+```
+
+## 来源
+
+整理自一个由多个 AI 代理协作推进的非公开项目的协作工具；代码由 AI 模型按作者提出的需求、规则设计与验收标准编写。代码以其正式发布版为准，文档仓规程取自其治理文档。不含该项目的任何裁定原文、会话、主机或产品内容；示例数据全部新写。详见 [docs/来源说明.md](docs/来源说明.md)。
+
+## 许可证
+
+以 [MIT 许可证](LICENSE) 发布。Copyright (c) 2026 Charlie Z He。

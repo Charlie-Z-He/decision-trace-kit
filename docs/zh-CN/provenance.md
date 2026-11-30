@@ -1,5 +1,7 @@
 # 来源说明
 
+[English](../provenance.md) | 简体中文
+
 ## 来源
 
 | 来源 | 版本 | 用途 |
@@ -37,13 +39,13 @@
 
 | 来源 | 原因 |
 |---|---|
-| `channel_*.py`（受控通道控制端及其策略、SQLite 库、唤醒、回放等） | 与原项目本机部署绑定；按要求只在文档里写清接口（见[接入指南](接入指南.md)第 5 节） |
+| `channel_*.py`（受控通道控制端及其策略、SQLite 库、唤醒、回放等） | 与原项目本机部署绑定；按要求只在文档里写清接口（见[接入指南](integration-guide.md)第 5 节） |
 | `intake_git.py` | 绑定原项目的远端收件仓与密钥；传输做成接缝 |
-| `obligation_probes.py`、`obligation_replay.py`、`obligation_diff.py`、`evidence_verify.py` 的出处戳、`obligation_system_test.py` | 探针针对原项目的具体发布件和文档样本，难以通用化；写探针的方法见[已知限制](已知限制.md) |
+| `obligation_probes.py`、`obligation_replay.py`、`obligation_diff.py`、`evidence_verify.py` 的出处戳、`obligation_system_test.py` | 探针针对原项目的具体发布件和文档样本，难以通用化；写探针的方法见[已知限制](known-limitations.md) |
 | `obligation_split_compare.py` | 双人独立拆分的比对脚本，依赖原项目的拆分稿格式；做法写进了规程 |
-| `secretary_trial.py` 的 v1、paired-v1/v2、第三轮 v3 及回算入口；`secretary/` 下的旧指令与试验记录 | 试验史；只保留最终 v4 口径，试验结论写进[设计取舍](设计取舍与实测教训.md) |
+| `secretary_trial.py` 的 v1、paired-v1/v2、第三轮 v3 及回算入口；`secretary/` 下的旧指令与试验记录 | 试验史；只保留最终 v4 口径，试验结论写进[设计取舍](design-notes.md) |
 | `scope_replay.py` | 绑定原项目的十二包对照与 tiktoken 计量；评分功能由 `score` 与 `match score` 提供 |
-| `workflow.py`、`close_audit.py`、`route_lineage.py`、`framework_registry.py`、`task_lineage.py`、`project_overview.py` 等文档仓脚本 | 与原项目的任务表、路线登记、框架注册表格式深度绑定；通用的部分（收件、简报、检索）已迁入，规程写进[文档仓规程模板](文档仓规程模板.md) |
+| `workflow.py`、`close_audit.py`、`route_lineage.py`、`framework_registry.py`、`task_lineage.py`、`project_overview.py` 等文档仓脚本 | 与原项目的任务表、路线登记、框架注册表格式深度绑定；通用的部分（收件、简报、检索）已迁入，规程写进[文档仓规程模板](docs-repo-policy-template.md) |
 | `import_edges.cjs` | JS/TS 解析，需本机 Node 与 TypeScript |
 
 ## 第二轮同步（候选版 → 正式版）
@@ -61,7 +63,7 @@
 | `match_attachment_read.py`：工作线复读附件并写读回回执，同内容重放无害 | `review.read_back`、`dispatch read-back` | `test_read_back`、演练 4b、`test_cli_managed_dispatch` |
 | `match_channel.py`：请求登记（同号只绑定一份字节）、首办人领取、后备人写明原因接管、代次、迟到结果不采用、已采用结果不可改、停工约束领取不约束交结果、封单登记、发送前校验 | `handling.Handling` | `test_handling.HandlingTest`（6 项）、演练 4b、`test_cli_managed_dispatch` |
 | `dispatch_match.py` 的受管模式：`start` 后登记请求；`finish` 须凭已采用的本代结果；附件写 `dispatch_id`；`seal` 先要求已有附件、再登记封单 | `dispatch.Match(handling=…)`；“尚无附件不放行”两种模式都生效（来源亦然） | 同上，另有 `test_seal_before_send` |
-| 收件入口的必填关系声明与 `--confirm-new` | 第一轮已迁入（候选版已有）；这一轮把“过渡原件”的处理写进[文档仓规程模板](文档仓规程模板.md)第 7 节 | 原有 `test_declarations_at_intake` |
+| 收件入口的必填关系声明与 `--confirm-new` | 第一轮已迁入（候选版已有）；这一轮把“过渡原件”的处理写进[文档仓规程模板](docs-repo-policy-template.md)第 7 节 | 原有 `test_declarations_at_intake` |
 
 **略去**
 
@@ -73,7 +75,7 @@
 | `channel_*.py` 的改动（桌面会话号别名、唤醒审计批量结案等） | 受控通道与本机桥接，按约定不搬 |
 | `workflow.py`、`startup_brief.py` 按命令加载范围检索、缺模块时其余命令照常 | 两者都没有迁入（见上表“略去的部分”）；本仓库的范围检索在包内，`brief` 在范围目录缺 `sources.jsonl` 时本就跳过检索，不存在“缺模块”的情形 |
 | `scope_lookup.register` 移到 `workflow.py` | 同上，属原项目命令行的组织方式 |
-| `close_audit_test.py` 的改动、两份新增的说明文档（秘书接单要点、附件实读放行申请） | 前者属未迁入的收口审计；后者是原项目本机部署的操作单，含会话标识，不搬；可通用的接单顺序已写进[接入指南](接入指南.md)第 5 节 |
+| `close_audit_test.py` 的改动、两份新增的说明文档（秘书接单要点、附件实读放行申请） | 前者属未迁入的收口审计；后者是原项目本机部署的操作单，含会话标识，不搬；可通用的接单顺序已写进[接入指南](integration-guide.md)第 5 节 |
 | `receipt_relations_test.test_cutover_snapshot_and_replay`、`secretary_trial_test` 的改动 | 依赖原项目真实目录（固定版本号、270 件原件、真实原件号）；行为用新写的夹具覆盖 |
 | 原项目在 `pre-cutover-receipts.jsonl`、`receipt-relations.jsonl` 里登记的真实数据 | 真实原件，不搬 |
 

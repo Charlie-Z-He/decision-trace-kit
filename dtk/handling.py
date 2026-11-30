@@ -6,11 +6,11 @@
   这些都与原项目本机部署绑定，未迁入，换成三处接缝：
     gate     停工接缝，接口 check(line)，与 dispatch.Match 相同；
     notify   新请求待领取时的通知回调 notify(order, attempt, digest)，默认不通知；
-    witness  实名见证回调 witness(actor, action, key)，默认不核（见 docs/接入指南.md）。
+    witness  实名见证回调 witness(actor, action, key)，默认不核（见 docs/zh-CN/integration-guide.md）。
 - 草稿与工作包的逐单授权（原 check_draft）、最终发送都归项目自己的派工通道；
   这里只提供发送前校验 verify_dispatch()。
 - claim/takeover 返回的代次取库里的当前值加一（原脚本用调用方传入的代次加一；
-  调用方传错时两者不同，见 docs/已知限制.md）。
+  调用方传错时两者不同，见 docs/zh-CN/known-limitations.md）。
 
 状态规则（与来源相同）：
 - 同一 (单号, 尝试号) 只能绑定一份请求字节；

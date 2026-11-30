@@ -1,5 +1,7 @@
 # 接入指南
 
+[English](../integration-guide.md) | 简体中文
+
 ## 1. 准备什么
 
 - Python 3.11 或更高（标准库 `sqlite3` 须带 FTS5；CPython 官方发行版自带）。

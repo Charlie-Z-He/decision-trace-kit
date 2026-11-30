@@ -1,6 +1,6 @@
 # decision-trace-kit
 
-[简体中文](README.zh-CN.md)
+English | [简体中文](README.zh-CN.md)
 
 decision-trace-kit is a stdlib-only Python toolkit for projects where a person makes decisions in
 chat and AI agents carry out the work. It records every decision word for word and checks that none
@@ -14,9 +14,9 @@ several AI agents worked together. The code was written by AI models, working to
 requirements, rule design and acceptance criteria. The numbers in the design notes come from that
 project's own runs.
 
-> **Documentation language.** This README is in English. Everything under `docs/`, the CLI messages
-> and the code comments are currently in **Chinese** only. The table at the end of this page says what
-> each document covers.
+> **Language.** The README and everything under `docs/` are available in English and Chinese
+> (use the switcher at the top of each page). The CLI messages and the code comments are currently
+> in Chinese only.
 
 ## The problem
 
@@ -111,7 +111,7 @@ Chinese output may look garbled. Set `PYTHONUTF8=1` or run `python -X utf8 …`.
 ### Using it in your own project
 
 1. Copy `examples/library/dtk.json` and edit the domains, deliverables, task-ID pattern and
-   task → deliverable map. `docs/接入指南.md` explains every field.
+   task → deliverable map. `docs/integration-guide.md` explains every field.
 2. Create `obligations/` and `obligations/scope/` next to the config.
 3. Choose a handoff directory **outside any git worktree**: set `paths.handoff` or the
    `DTK_HANDOFF_DIR` environment variable.
@@ -160,19 +160,19 @@ The original project had a controlled dispatch channel: authorization policy, st
 and per-session identity witness. It also had cross-machine transport over git and deliverable
 probes that grade each obligation against a released build. These are tied to that deployment and
 are **not** included. The kit leaves small seams for them instead: a stop gate (`check(line)`), a
-notify hook, a witness hook, and `receive_record()` for any transport. `docs/已知限制.md` lists
+notify hook, a witness hook, and `receive_record()` for any transport. `docs/known-limitations.md` lists
 everything that was left out and the places where the source itself was still unsettled.
 
-## Documentation (Chinese)
+## Documentation
 
 | Document | Contents |
 |---|---|
-| [docs/概念.md](docs/概念.md) | Concepts: receipts and fragments, obligations and exemptions, coverage, minor and open items, supersede relations, scope, two-tier matching, attachment and first screen, after-the-fact relevance, held-out blind tests, orphan check, blocking switch |
-| [docs/接入指南.md](docs/接入指南.md) | Integration guide: every config field, directory layout, every command, wiring into your own dispatch flow, plugging in a real model |
-| [docs/设计取舍与实测教训.md](docs/设计取舍与实测教训.md) | Design trade-offs and measured lessons from the original project, including approaches that failed |
-| [docs/已知限制.md](docs/已知限制.md) | Known limitations and open disagreements in the source |
-| [docs/来源说明.md](docs/来源说明.md) | Provenance: which source commit each module came from, and what was changed or omitted |
-| [docs/文档仓规程模板.md](docs/文档仓规程模板.md) | A template for the companion documentation-repository rules (two status axes, single source of truth, size limits, "file the ruling before acceptance", …) |
+| [docs/concepts.md](docs/concepts.md) | Concepts: receipts and fragments, obligations and exemptions, coverage, minor and open items, supersede relations, scope, two-tier matching, attachment and first screen, after-the-fact relevance, held-out blind tests, orphan check, blocking switch |
+| [docs/integration-guide.md](docs/integration-guide.md) | Integration guide: every config field, directory layout, every command, wiring into your own dispatch flow, plugging in a real model |
+| [docs/design-notes.md](docs/design-notes.md) | Design trade-offs and measured lessons from the original project, including approaches that failed |
+| [docs/known-limitations.md](docs/known-limitations.md) | Known limitations and open disagreements in the source |
+| [docs/provenance.md](docs/provenance.md) | Provenance: which part of the original project each module came from, and what was changed or omitted |
+| [docs/docs-repo-policy-template.md](docs/docs-repo-policy-template.md) | A template for the companion documentation-repository rules (two status axes, single source of truth, size limits, "file the ruling before acceptance", …) |
 
 ## Repository layout
 
@@ -196,7 +196,7 @@ dtk/                 the toolkit (CLI: python -m dtk)
 examples/library/    fictional example project and the drill
 examples/matchers/   example matcher using Claude Haiku 5.5 (the only file needing a third-party package)
 tests/               unit and end-to-end tests (stdlib only)
-docs/                documentation (Chinese)
+docs/                documentation (English); docs/zh-CN/ holds the Chinese originals
 ```
 
 ## Provenance
@@ -204,7 +204,7 @@ docs/                documentation (Chinese)
 Extracted and generalized from the coordination tooling of a private multi-agent project (see
 **Origin** above). The code follows the released version of that tooling. The documentation-repository rules come from that project's
 governance documents. The kit contains none of that project's rulings, conversations, hosts or
-product content, and all example data was written from scratch. See `docs/来源说明.md`.
+product content, and all example data was written from scratch. See `docs/provenance.md`.
 
 ## License
 

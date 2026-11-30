@@ -3,7 +3,7 @@
 来源：checks/intake.py（原项目防漏体系，已对照其正式版同步）。通用化改动：
 - 领域名单、交接目录、首次处置期限从配置读取；
 - 远端 Git 短分支传输（intake_git.py）未迁入。任何传输只要把原始字节交给
-  receive_record(cfg, path, 请求号, 原字节, 裁决键, 来源描述) 即可接入，见 docs/接入指南.md；
+  receive_record(cfg, path, 请求号, 原字节, 裁决键, 来源描述) 即可接入，见 docs/zh-CN/integration-guide.md；
 - 正式发布用的 document_ref 回填核对未迁入，resolve 只登记文档提交号与路径。
 """
 import hashlib

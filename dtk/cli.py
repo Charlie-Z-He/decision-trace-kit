@@ -1,6 +1,6 @@
 """命令行入口：python -m dtk --config <项目配置> <命令> ...
 
-各命令的用途与参数见 docs/接入指南.md。
+各命令的用途与参数见 docs/zh-CN/integration-guide.md。
 """
 import argparse
 from datetime import datetime, timezone

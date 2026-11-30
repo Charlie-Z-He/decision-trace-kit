@@ -1,6 +1,6 @@
 # decision-trace-kit
 
-[English](README.md)
+[English](README.md) | 简体中文
 
 把“用户说过的决定和讨论过的事”入账、对账，并在派工前把**真正相关的那几条**连同原话交给执行方的一套脚本和规程。
 
@@ -71,12 +71,12 @@ python -m dtk --config dtk.json ledger check
 
 | 文档 | 内容 |
 |---|---|
-| [docs/概念.md](docs/概念.md) | 收件与原话片段、义务与豁免、覆盖、次要与未决、取代关系、适用范围、两档匹配、随单附件与首屏、事后相关性、留出题盲测、孤儿检查、拦截开关 |
-| [docs/接入指南.md](docs/接入指南.md) | 配置逐项说明、目录约定、每个命令、怎样接进自己的派工流程、怎样接真实小模型 |
-| [docs/设计取舍与实测教训.md](docs/设计取舍与实测教训.md) | 为什么这样设计，原项目实测数字，走不通的路 |
-| [docs/已知限制.md](docs/已知限制.md) | 没做的事、来源里仍有分歧的地方 |
-| [docs/来源说明.md](docs/来源说明.md) | 来自哪个提交，哪些迁入、改动或略去 |
-| [docs/文档仓规程模板.md](docs/文档仓规程模板.md) | 与脚本配套的文档仓维护规程（状态两轴、单一来源、体积、收件先于验收…） |
+| [docs/zh-CN/concepts.md](docs/zh-CN/concepts.md) | 收件与原话片段、义务与豁免、覆盖、次要与未决、取代关系、适用范围、两档匹配、随单附件与首屏、事后相关性、留出题盲测、孤儿检查、拦截开关 |
+| [docs/zh-CN/integration-guide.md](docs/zh-CN/integration-guide.md) | 配置逐项说明、目录约定、每个命令、怎样接进自己的派工流程、怎样接真实小模型 |
+| [docs/zh-CN/design-notes.md](docs/zh-CN/design-notes.md) | 为什么这样设计，原项目实测数字，走不通的路 |
+| [docs/zh-CN/known-limitations.md](docs/zh-CN/known-limitations.md) | 没做的事、来源里仍有分歧的地方 |
+| [docs/zh-CN/provenance.md](docs/zh-CN/provenance.md) | 来自原项目的哪部分，哪些迁入、改动或略去 |
+| [docs/zh-CN/docs-repo-policy-template.md](docs/zh-CN/docs-repo-policy-template.md) | 与脚本配套的文档仓维护规程（状态两轴、单一来源、体积、收件先于验收…） |
 
 ## 仓库结构
 
@@ -100,12 +100,12 @@ dtk/                 工具包（命令行入口 python -m dtk）
 examples/library/    虚构示例项目与演练脚本
 examples/matchers/   接 Claude Haiku 5.5 的匹配器示例（唯一需要第三方包的文件）
 tests/               单元与端到端测试（只用标准库）
-docs/                文档
+docs/                英文文档；docs/zh-CN/ 为中文原文
 ```
 
 ## 来源
 
-整理自一个由多个 AI 代理协作推进的非公开项目的协作工具；代码由 AI 模型按作者提出的需求、规则设计与验收标准编写。代码以其正式发布版为准，文档仓规程取自其治理文档。不含该项目的任何裁定原文、会话、主机或产品内容；示例数据全部新写。详见 [docs/来源说明.md](docs/来源说明.md)。
+整理自一个由多个 AI 代理协作推进的非公开项目的协作工具；代码由 AI 模型按作者提出的需求、规则设计与验收标准编写。代码以其正式发布版为准，文档仓规程取自其治理文档。不含该项目的任何裁定原文、会话、主机或产品内容；示例数据全部新写。详见 [docs/zh-CN/provenance.md](docs/zh-CN/provenance.md)。
 
 ## 许可证
 

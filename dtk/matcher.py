@@ -6,7 +6,7 @@
 
 内置两种：
 - FakeMatcher：确定性词面打分，无模型、无网络，供示例演练和测试；它在换说法的题上会漏，
-  不能代表真实效果（见 docs/设计取舍与实测教训.md）。
+  不能代表真实效果（见 docs/zh-CN/design-notes.md）。
 - CommandMatcher：调用外部命令，把请求文件路径和结果文件路径传给它；接真实小模型走这里，
   示例见 examples/matchers/anthropic_messages.py。
 """

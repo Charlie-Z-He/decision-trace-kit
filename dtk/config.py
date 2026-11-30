@@ -1,7 +1,7 @@
 """项目配置。原脚本里写死的领域名单、交付物、任务映射、路径、模型名和阈值都从这里来。
 
 配置文件是 JSON（只用标准库）。相对路径以配置文件所在目录为基准。
-字段逐项说明见 docs/接入指南.md。
+字段逐项说明见 docs/zh-CN/integration-guide.md。
 """
 import copy
 import json

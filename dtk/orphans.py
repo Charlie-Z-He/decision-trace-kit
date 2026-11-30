@@ -7,7 +7,7 @@
   edges(file, source, files) -> (边集合, 未闭合洞集合) 并在 MODULE_RESOLVERS 里按后缀登记；
 - Markdown 链接：装了 markdown-it-py 时按 CommonMark 解析（与原脚本相同）；否则用标准库
   回退解析器（去掉代码块与行内代码后按正则取 [..](..)、引用式链接和 HTML href/src）。回退
-  解析对少见的嵌套括号、转义写法可能与 CommonMark 不同，见 docs/已知限制.md；
+  解析对少见的嵌套括号、转义写法可能与 CommonMark 不同，见 docs/zh-CN/known-limitations.md；
 - 入口、目录、处置、补边登记的文件位置由配置给出。
 
 判定口径：任一可达文件有未闭合的边（动态导入、未知模块、动态地址…）时，未访问对象一律记

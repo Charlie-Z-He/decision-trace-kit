@@ -51,6 +51,13 @@ The config is JSON. Relative paths are resolved against the directory that conta
 | `handling.secretary` | Primary handler in the handling ledger (the only handler who can make the first claim on a matching request); if empty, dispatch uses the simple mode with file-based claiming | `null` |
 | `handling.fallbacks` | List of fallback handlers (each can take over by stating a reason); must not include the primary handler | `[]` |
 | `handling.db` | Handling database file name, relative to the dispatch root | `handling.sqlite3` |
+| `clauses.dir` | Folder of formal-clause data (see [Formal-clause data](#formal-clause-data)). Setting it turns on the formal-clause route; empty means dispatch uses the recent-ruling route only | `null` |
+| `clauses.prompt` / `prompt_version` / `prompt_sha256` | Clause reading instruction file, its version name, and an optional digest that must match before a request is written | `dtk/prompts/clause-reading-v2.txt` / `clause-reading-v2` / not checked |
+| `clauses.model` | Model name for this route, recorded in metadata only | `unspecified` |
+| `clauses.top` | How many top-ranked clauses go into the list (standing clauses are added on top) | 150 |
+| `clauses.limits` | Caps for this route's two tiers, separate from `matching.limits` | `{"must":12,"maybe":12}` |
+| `clauses.label` | Name of the route used in hints and error messages | 正式条款 ("formal clauses") |
+| `clauses.manifest_schema` / `manifest_limits` | Schema name of the per-request manifest; whether the caps are written into it (when off, validation uses 12/12) | `clause-request-v1` / `true` |
 | `brief.max_chars` | Total character limit for the first screen and the start-of-task brief | 1,400 |
 | `brief.blocks` | Fixed hint lines that always appear in the start-of-task brief (defined by the project) | `[]` |
 
@@ -85,6 +92,26 @@ The config is JSON. Relative paths are resolved against the directory that conta
 
 In `fragments.jsonl`, `quote` must occur **exactly once** in the answer of the corresponding receipt. Only `state` C (confirmed by the user) or B (execution baseline) counts as current; P/Q/S serve only as hints.
 
+### Formal-clause data
+
+Only needed when `clauses.dir` is set (see [concepts, section 13](concepts.md#13-the-formal-clause-route-optional-second-route)). The example project has a complete set in `examples/library/clauses/`.
+
+```
+<clauses.dir>/
+    clauses.jsonl      clauses: {"anchor":"<path>#<id>","domain","title","scope","state","points":[{"state","text"}],"successors":[]}
+                       a clause with state S is not listed; its ID is redirected through successors
+    redirects.jsonl    optional: {"old","to":[anchors],"kind","note"}, for example merged duplicate anchors
+    vocabulary.json    {"version","tags":[{"id","class","name","includes","excludes","synonyms","related"?,"paths"?}]}
+                       id prefix d. deliverable (must match a configured deliverable), m. module or folder (paths are globs), c. concept
+    labels.jsonl       {"anchor","tags","basis","insufficient"?,"text_sha"?}; basis must appear verbatim in the clause
+    supplement.jsonl   optional: {"anchor","tags","basis","source","by","date"}; only adds tags
+    grades.jsonl       optional: {"anchor","grade":"主要|次要","basis","by"} (major / minor); unlisted clauses are 未分级 (ungraded)
+    questions.jsonl    optional: {"anchor","source","question","quotes"?}, the question the clause answered and the verbatim answer
+    relations.jsonl    optional receipt → clause corrections: {"old":clause anchor,"new":receipt ID,"kind":"replace|narrow|supplement","scope","basis","by","date"}
+```
+
+`python -m dtk --config dtk.json clauses check` validates all of these and prints a summary (clauses, redirects, vocabulary size, synonym clashes, graded count, clauses without usable tags by domain, relations). It exits with code 1 when a relation is invalid, including one that names a receipt that is not in the catalog yet. `clauses preview --package package.json` shows, without any model, which tags the package resolved to and which clauses the lookup would put in must, maybe and standing.
+
 ## 4. Commands
 
 Every command has the form `python -m dtk --config dtk.json <command>` (or set the environment variable `DTK_CONFIG`). On error the exit code is 1 and the error message goes to standard error.
@@ -118,6 +145,8 @@ Every command has the form `python -m dtk --config dtk.json <command>` (or set t
 | `scope --observe <receipt-id> --task T --repo R --base SHA --head SHA` | Close-out back-fill: record the paths in this diff as "previously consulted" for that receipt, so later path lookups can offer it as a lead |
 | `score --inputs packages.jsonl --answers answers.jsonl --out scores.json` | Score the scope-index path |
 | `match prepare/replay/score --trial new-dir --packages packages.jsonl [--answers …]` | Offline batch matching trial: prepare writes the requests; after the matcher writes its results, replay produces the attachments; score locates misses stage by stage |
+| `clauses check` | Validate the formal-clause data and the receipt → clause corrections (see [Formal-clause data](#formal-clause-data)) |
+| `clauses preview --package package.json` | Show the package's tags and the clause lookup result, without a model |
 
 ### Dispatch
 
@@ -139,11 +168,11 @@ When `handling.secretary` is set, dispatch runs in **handling ledger mode** (the
 | `dispatch status --root R [--order O]` | List unclaimed requests, or the status of each attempt of one order |
 | `dispatch claim --root R --order O [--actor primary-handler]` | Claim by the primary handler; returns the generation; refused if someone already holds it or it is already done |
 | `dispatch takeover --root R --order O --actor fallback-handler --reason "…"` | A fallback handler takes over by stating a reason; the generation goes up by one and the earlier claim is recorded as "撤销" (revoked) |
-| `dispatch submit --root R --order O --actor A --generation G --result result.json` | Submit the result for this generation; if the actor is not the current holder or the generation does not match, it is recorded as "迟到结果" (stale result) and not adopted; once adopted, the attachment is generated immediately |
+| `dispatch submit --root R --order O --actor A --generation G --result result.json [--clause-result clauses.json]` | Submit the result for this generation (with the formal-clause route on, both routes' results go in the same submission; at least one is required); if the actor is not the current holder or the generation does not match, it is recorded as "迟到结果" (stale result) and not adopted; once adopted, the attachment is generated immediately |
 | `dispatch finish --root R --order O` | Replay the attachment projection from the result already adopted in the handling database (for crash recovery) |
 | `dispatch verify --root R --order O [--dispatch …] [--evidence-root …]` | Pre-send check: the body must match the seal registration, and the attachment must be readable, belong to this order and have matching complete |
 
-`jobs/O/draft.json` looks like `{"sequence":1,"envelope":{"id":O,"task":T,"line":L,"instruction":"…"}}`; `jobs/O/package.json` looks like `{"id":O,"task":T,"deliverable":X,"domain"?:D,"paths":[…],"topics":[…],"goal":"…"}`. Any other fields in `envelope` are kept as they are.
+`jobs/O/draft.json` looks like `{"sequence":1,"envelope":{"id":O,"task":T,"line":L,"instruction":"…"}}`; `jobs/O/package.json` looks like `{"id":O,"task":T,"deliverable":X,"domain"?:D,"paths":[…],"topics":[…],"goal":"…"}`. Any other fields in `envelope` are kept as they are. With the formal-clause route on, `package.json` may also carry `"tags":[…]` (vocabulary IDs), and the job folder gains `run-N/clauses/` (the clause request, manifest and result), `clauses-N.json` (the clause route's verdict for attempt N), `adopted-N/` (in handling ledger mode, the raw bytes of the adopted results, the only place `finish` reads them from) and, when needed, `ungraded-clauses.json`.
 
 ### Reports and statistics
 
@@ -162,6 +191,8 @@ A report looks like `{"id":"…","dispatch_id":O,"final":true,"relevance":{"must
 | `search "query" [--domain D] [--include-history]` | Search the ruling list (supersede chains jump automatically to the current clause) |
 | `brief --task T [--line L] [--package package.json]` | Capped start-of-task brief; by default it first runs the blocking switch for the deliverable's domains; `--no-gate` skips this |
 
+The progress view has its own entry point and does not read `dtk.json`: `python -m dtk.progress --records records.json [--rules rules.json] [--out dir]`. See [Progress view](progress-view.md).
+
 ## 5. Wiring into your own dispatch flow
 
 The recommended seam: **after the dispatch draft is final and before your existing send checks**.
@@ -177,6 +208,8 @@ The recommended seam: **after the dispatch draft is final and before your existi
 **Handling ledger mode** (`dtk.handling.Handling`, passed as `Match(..., handling=h)`): suited to deployments where matching is handled by a resident session or by several people in rotation. A request is registered at `start`, and one (order ID, attempt number) pair can be bound to only one set of request bytes. Only the primary handler can make the first claim; a fallback handler can take over by stating a reason; each claim or takeover increases the generation by one. A result must come from the current holder with a matching generation, otherwise it is recorded as "迟到结果" (stale result) and not adopted; a result already adopted can only be resubmitted unchanged. Claims and takeovers are subject to stops; submitting a result is not (an in-flight result can be stored, but nothing can be sealed while stopped). `seal` registers the order in the handling database (order ID → digest of the final body, digest of the attachment), and that registration cannot be changed for the same order. **Your sender must call `Handling.verify_dispatch(envelope, evidence_roots)` before sending.** It rejects a body that was modified, an attachment outside the registered directories, an attachment that belongs to another order, and an order whose matching is pending ("匹配待办", matching pending).
 
 `Handling` leaves two callbacks. `notify(order, attempt, digest)` is called once when a new request is waiting to be claimed and its line is not stopped (the original project used it to drop a pointer into the secretary's inbox). `witness(actor, action, key)` is called before every claim, takeover and result submission; raising an exception refuses the action. The original project used it to find, in the handling session's own native log, the command carrying a random nonce (a "named-call witness"), to prevent claims under someone else's name. That was tied to the local session log format and was not carried over; by default nothing is checked. Without a `witness` hook, `--actor` is only a self-reported identity. **Do not treat it as authentication.**
+
+**Mechanism concepts** (`dtk.concepts`, optional): if your project keeps a registry of mechanisms and their acceptance criteria, call `select()` on the task package, `attach()` the rows to the attachment dictionary while your own flow builds it, and run `review()` on the worker's difference file and probe readings at close-out. `dispatch` does not call these functions, so where they hook in is up to you; note that `finish` publishes the attachment under its digest, so changes made after that are not part of the sealed attachment. See [concepts, section 14](concepts.md#14-mechanism-concepts-and-evidence-review-library-api).
 
 **Authorization**: "匹配完成" (matching complete) only means the reading material is ready. It grants no right to dispatch. Who may dispatch, whether something may be sent, and when to stop are still decided by your own flow.
 

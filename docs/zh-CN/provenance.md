@@ -79,7 +79,7 @@
 | `receipt_relations_test.test_cutover_snapshot_and_replay`、`secretary_trial_test` 的改动 | 依赖原项目真实目录（固定版本号、270 件原件、真实原件号）；行为用新写的夹具覆盖 |
 | 原项目在 `pre-cutover-receipts.jsonl`、`receipt-relations.jsonl` 里登记的真实数据 | 真实原件，不搬 |
 
-**本轮未碰**：原项目另一分支上“老条款标签词表、查表、合读”的检索试验仍在变动、结论未定，未同步。
+**后续补入**：写这张表时仍在变动的“老条款标签词表、查表、合读”检索办法，后来已通用化为 `dtk/clauses.py` 与 `dtk/clause_route.py`，各模块开头的说明列出了改动。同一次更新还加入了 `dtk/concepts.py` 与 `dtk/progress.py`（及 `dtk/progress_rules.json`），见[概念第 14 节](concepts.md#14-机制概念与证据复核库-api)与[进度视图](progress-view.md)。
 
 ## 依赖
 

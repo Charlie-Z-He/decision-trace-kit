@@ -115,3 +115,96 @@
 `intake-policy.json` 的 `enforce_domains` 默认空：门禁只报告。报告里的 `preview` 按领域列出“如果现在开启会挡住什么”。对某领域开启后，交件（含本单新增事项）、开工简报都会对该领域预检，**只按确定事实拦截**：片段未覆盖、未决到期或触发、账源不符。软性质量提醒（如主要裁定尚未归属义务）和孤儿候选从不参与阻断。
 
 原项目的约定是：某领域积压清零后，经用户另行批准才对该领域开启。开关是一个文件，开启本身应走项目的审批流程。
+
+## 13. 正式条款一路（可选的第二路）
+
+**解决什么问题**：第 6–7 节的目录列的是收件，即裁定当时的原样。长期项目还有一批更早、已经整理进条款文档的裁定。这些条款不是收件，收件目录不会把它们交给匹配器，工作线就可能漏掉一条早已定下的规矩。正式条款一路在同一次派工里读这些条款，与收件这一路（下称“近期裁定一路”）并列。
+
+默认关闭。在配置里把 `clauses.dir` 指向放条款数据的目录即启用（文件见[接入指南](integration-guide.md#正式条款数据)）。启用后每张派工单**一次领取、两份请求**：近期裁定一路的请求照旧，另在 `run-N/clauses/request.txt` 写正式条款读取请求，结果路径为 `run-N/clauses/result.json`。
+
+**清单怎么来（脚本做，不用模型）**：
+
+- 工作包的标签取自 `tags` 字段；没有时用 `topics` 的文字逐字匹配 `vocabulary.json` 里的名称与同义词。`paths` 里的每条路径再加上 glob `paths` 命中它的模块标签。最终没有任何概念（`c.*`）或模块（`m.*`）标签时，`dispatch start` 拒绝起单，也不留下请求文件，免得这一路静默退化成“只剩常驻条款”。
+- 条款按 IDF 加权的标签命中排名：越少见的标签分量越重；经概念的 `related` 关联一跳得到的邻接概念按一半计分。前 `clauses.top`（默认 150）名进清单，另加挂本交付物标签（`d.<交付物>`）的**常驻条款**，按领域聚拢。`questions.jsonl` 有记录时，每行附条款当时所答的问题与原话。
+- 匹配器读这份清单，交回 `{"must":[…],"maybe":[…]}`。这一路有**独立名额**（`clauses.limits`，默认各 12），与 `matching.limits` 分开，条款不挤占收件的名额。
+
+**校验与更正关系**：不在本次清单里的编号只剔除并记原因。已被取代的条款编号，若后继（经 `successors` 或 `redirects.jsonl`）在清单里，就转向后继。超出名额截断不拒收；全部编号无效才拒收。随后套用登记的“收件→条款”更正关系（`relations.jsonl`）：`replace` 不再列该条款，改在同档列出较新的收件；`narrow` 与 `supplement` 保留条款并注明，同时列出收件。
+
+**一份附件、一个首屏**：两路合成同一份附件。首行为“必读共 N 条（近期裁定 a、正式条款 b），本页 K 条”。必读按“主要 → 未分级 → 次要”排，同级时近期裁定在前。收件的主次取标题开头的主次标记，条款的主次取 `grades.jsonl`。`seal` 时把进了必读的未分级条款写进 `ungraded-clauses.json`，交维护方补定主次，不阻塞发送。
+
+**按路失败与重跑**：两路分别判定。任一路缺结果或失败，按现有规则重跑一次，请求字节相同，**只重跑失败的那一路**，另一路沿用首轮结果。正式条款一路仍失败时照发：首屏写“正式条款匹配待办”，附件 `clause_selection.lookup` 列出脚本查表结果并标明未读（不列入必读，也不要求回报相关性）。近期裁定一路失败则同以前一样是“匹配待办”，不放行。
+
+**两路共用的一条规则**：已经给了全目录（`全目录`）时，匹配器应在同一轮交编号。若仍请求加读（`{"request_books":[…]}`），本轮记“未完成”，带 `retryable: true` 和原因“全目录已提供，仍请求加读”，按常规补跑一次。
+
+**事后**：每条必读带封单时固化的 `origin`（近期裁定／正式条款）与 `grade`。回报既可判收件号，也可判条款锚（`<路径>#<编号>`）。`review table` 另出“按来源与主次合计”“逐单按来源与主次”“缺件按来源”三张表。
+
+**试一下**：`python -B examples/library/drill.py` 在虚构的社区图书室上跑两路：两张首屏带条款的派工单、一张在办理登记模式下两路一次交回的派工单、一张正式条款一路两次失败仍照发并标明待办的派工单，以及一个没有可用标签、在写出任何文件之前就被拒绝的工作包。
+
+**限制**：这一路的效果取决于标签与词表质量；工具包不带条款标注工具，`clauses.jsonl` 及各旁表由项目自己整理。演练用的是确定性词面 `FakeMatcher`，它的选件不能代表真实模型的召回。条款数据在 `dispatch start` 时读入并固化进请求，之后的改动不影响已在途的派工单。
+
+## 14. 机制概念与证据复核（库 API）
+
+**解决什么问题**：有些要求挂在某个机制上（如“借阅”“开放时间”），而不是挂在话题上。凡是碰到这个机制的任务都必须带上它们，不管匹配器选了什么；验收时还要逐条判据知道它是**已证明**、**已说明不适用**，还是**仍待证**。`dtk.concepts` 用确定性的方式做这两件事。它只是库 API：没有命令行入口，`dispatch` 也不调用它，由调用方接进自己的流程。
+
+**选取**：`select(package, groups, *, replaced=None)` 读项目自己的机制表：
+
+- `groups`：`[{name, paths: [glob], products: [...], concepts: [{anchor, criterion, condition, status, stage_terms?, probe?}]}]`。`status` 为“停用”或 `replaced(anchor)` 返回真的条目跳过。
+- 读取的工作包字段：`mechanisms`、`adjacent_mechanisms`、`paths`、`products`、`deliverable`、`required_concept_anchors`、`stage`。
+
+机制在以下情况进入考虑：已声明、邻接、被改动路径命中、与工作包共用产物。每行返回机制表条目加上 `mechanism`、`tier` 与 `trigger`：
+
+| `tier` | 条件 |
+|---|---|
+| 必须交 | 机制已声明，且该条在 `required_concept_anchors` 里（没有点名时，看其 `stage_terms` 是否出现在 `stage` 里）；未声明任何机制时，改动路径命中该机制 |
+| 自动过 | 不属必须交，但登记了 `probe` |
+| 可待证 | 其余进入考虑的条目 |
+
+`trigger` 为“声明”、命中的路径列表、“邻接”或“产物”。机制名未登记，或点名的锚不是已声明机制的现行条目，抛 `ValueError`。
+
+在仓库根目录运行（例如粘贴进 `python -B -`）：
+
+```python
+from dtk import concepts
+
+groups = [
+    {"name": "loans", "paths": ["library/loan.py"], "products": ["counter"],
+     "concepts": [
+         {"anchor": "A", "criterion": "return dates", "condition": "return dates", "status": "active",
+          "stage_terms": ["renewal"]},
+         {"anchor": "B", "criterion": "hold dates", "condition": "hold dates", "status": "active",
+          "probe": {"entry": "runner.py"}}]},
+    {"name": "hours", "paths": ["library/hours.py"], "products": [],
+     "concepts": [{"anchor": "C", "criterion": "opening hours", "condition": "opening hours", "status": "active"}]},
+]
+package = {"mechanisms": ["loans"], "stage": "renewal", "paths": ["library/hours.py"]}
+for row in concepts.select(package, groups):
+    print(row["anchor"], row["mechanism"], row["tier"], row["trigger"])
+# A loans 必须交 声明
+# B loans 自动过 声明
+# C hours 可待证 ['library/hours.py']
+```
+
+**附入**：`attach(attachment, rows, sources)` 把选出的每个锚作为必读加进附件 `required_reading`（标 `via: "机制确定性附入"`），从 `reference_titles` 移除，并入 `planned_anchors` 与 `script_ids`，把各行存进 `mechanism_concepts`，再加一份空的 `concept_difference_template`（`{"differences": [], "readings": []}`）供工作线填写。`sources` 是锚 → 收件（`subject`、`question`、`answer`）；没有收件时用该条的 `condition` 作标题。
+
+**复核**：`review(rows, evidence, release=None, *, difference_file="concept-differences.json", ruling_exists=None, compare=None)` 把每个（机制, 锚, 判据）判为四种状态之一。`evidence` 是 `{path, sha256}` 列表；摘要对不上的文件不采信。
+
+| 状态 | 怎样得到 |
+|---|---|
+| 已验证 | 有一份读数文件（经差异文件的 `readings`（`{anchor, sha256}`）指到，或文件名等于该条 `probe.file`），摘要相符，`passed: true`，`release` 非空（传了 `release` 时须相等），锚与判据一致，且 `observations` 在**开关两侧**都有有限数值：`enabled`/`disabled`、`on`/`off` 或 `开启`/`关闭`。可传 `compare` 换成自己的判定 |
+| 已说明 | 差异文件写 `"state": "不适用"`，且**理由非空** |
+| 已改动 | 差异文件写 `"state": "已改动"`，`new_receipt` 不同于该锚且 `ruling_exists` 返回真；否则记警告，仍为待证 |
+| 待证 | 默认：没有合格证据，也没有说明 |
+
+“不适用”与“待证”有意分开：前者是有人写明理由的说明，后者只表示什么都还没拿出来。返回 `states`、`counts`、`pending`、`required_missing`（必须交而未验证的）、`verified_readings` 与 `warnings`。已有差异记录的条目即使有通过读数，也保留差异状态并记警告。
+
+测试用的是同一套 loans／hours 机制表和 A、B、C 三条，离线可跑：
+
+```powershell
+python -B -m unittest discover -s tests -p test_concepts.py
+```
+
+**限制**：机制表、收件和证据文件都由调用方提供；工具包不带产生读数的探针（见[已知限制](known-limitations.md)）。开关两侧缺数值的读数一律不算证明。机制、档位与状态名都是中文。
+
+## 15. 进度视图
+
+`python -B -m dtk.progress` 从派工单、回报、验收、停工和待决问题派生每个“任务＋阶段”的状态，不采信自报。详见[进度视图](progress-view.md)。

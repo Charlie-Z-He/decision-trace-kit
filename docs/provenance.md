@@ -79,7 +79,7 @@ Between the two versions there were 8 commits in total, with changes to 20 files
 | Changes to `receipt_relations_test.test_cutover_snapshot_and_replay` and `secretary_trial_test` | Depend on the original project's real catalog (fixed version number, 270 receipts, real receipt IDs); the behavior is covered by newly written fixtures |
 | Real data registered by the original project in `pre-cutover-receipts.jsonl` and `receipt-relations.jsonl` | Real receipts; not moved |
 
-**Not touched this round**: on another branch of the original project, the retrieval trial using "a tag vocabulary for older clauses, table lookup, and reading together" is still changing and has no conclusion; it was not synced.
+**Added in a later update**: the retrieval route using "a tag vocabulary for older clauses, table lookup, and reading together", which was still changing when this table was written, has since been generalized into `dtk/clauses.py` and `dtk/clause_route.py`; the docstring at the top of each module lists what was changed. `dtk/concepts.py` and `dtk/progress.py` (with `dtk/progress_rules.json`) were added in the same update; see [concepts, section 14](concepts.md#14-mechanism-concepts-and-evidence-review-library-api) and [Progress view](progress-view.md).
 
 ## Dependencies
 

@@ -115,3 +115,96 @@ As long as the reachability graph still has an unclosed edge (dynamic import, un
 `enforce_domains` in `intake-policy.json` is empty by default: the gate only reports. The `preview` in the report lists, per domain, "what would be blocked if this were turned on now". Once a domain is turned on, submissions (including new items in the current order) and the start-of-task brief are pre-checked for that domain, and **blocking happens only on established facts**: uncovered fragments, open items that are past due or triggered, and ledger/source mismatches. Soft quality reminders (such as a major ruling not yet assigned to an obligation) and orphan candidates never take part in blocking.
 
 The original project's convention was that a domain is turned on only after its backlog has been cleared and the user has separately approved it. The switch is a file, and turning it on should itself go through the project's approval process.
+
+## 13. The formal-clause route (optional second route)
+
+**What it solves.** The catalog described in sections 6–7 lists receipts: rulings as they were made. A long-running project also has older rulings that have already been consolidated into clause documents. Those clauses are not receipts, so the receipt catalog never offers them to the matcher, and a worker can miss a long-standing rule. The formal-clause route reads them in the same dispatch, side by side with the receipt route (called the "recent-ruling route" below).
+
+It is off by default. Set `clauses.dir` in the config to a folder holding your clause data (see the [integration guide](integration-guide.md#formal-clause-data)). When it is set, every dispatch order produces **two requests under one claim**: the recent-ruling request, unchanged, and a clause reading request at `run-N/clauses/request.txt` with its result at `run-N/clauses/result.json`.
+
+**How the clause list is built (script, no model).**
+
+- The task package's tags come from its `tags` field. If there is none, the `topics` text is matched against the names and synonyms in `vocabulary.json`. Each path in `paths` adds the module tags whose glob `paths` it matches. If the package ends up with no concept (`c.*`) or module (`m.*`) tag, `dispatch start` refuses the order and leaves no request files behind, so this route cannot silently degrade into "standing clauses only".
+- Clauses are ranked by IDF-weighted tag hits: a rarer tag counts for more. Tags one hop away through a concept's `related` list (adjacent concepts) count at half weight. The top `clauses.top` (default 150) go into the list, plus the **standing** clauses tagged with the deliverable itself (`d.<deliverable>`), grouped by domain. Each row carries the question the clause originally answered and the verbatim quotes, when `questions.jsonl` has them.
+- The matcher reads that list and returns `{"must":[…],"maybe":[…]}`. This route has **its own caps** (`clauses.limits`, default 12 and 12), separate from `matching.limits`, so clauses do not take places from receipts.
+
+**Validation and relations.** IDs that are not in this list are removed with a reason. An ID of a superseded clause is redirected to its successor (through `successors` or `redirects.jsonl`) when the successor is in the list. Over-cap items are truncated, not refused; if every ID is invalid, the result is refused. Registered receipt → clause corrections (`relations.jsonl`) are then applied: `replace` drops the clause and lists the newer receipt in the same tier; `narrow` and `supplement` keep the clause with a note and also list the receipt.
+
+**One attachment, one first screen.** Both routes merge into the same attachment. The first line reads "必读共 N 条（近期裁定 a、正式条款 b），本页 K 条" ("N must-read items: a recent rulings, b formal clauses; K on this page"). Must-read items are ordered major → ungraded → minor, with recent rulings first within a grade. A receipt's grade comes from the major/minor marker at the start of its subject; a clause's grade comes from `grades.jsonl`. At `seal`, ungraded clauses that made it into the must-read list are written to `ungraded-clauses.json` for the maintainers to grade. This does not block sending.
+
+**Failure and retry, per route.** Each route is checked on its own. If either one is missing a result or fails, the order is rerun once with byte-identical requests, and **only the failed route runs again**; the other keeps its first-round result. If the clause route still fails, the order still goes out: the first screen says "正式条款匹配待办" ("formal-clause matching pending"), and `clause_selection.lookup` lists the script's lookup results marked unread (not must-read, no relevance label required). If the recent-ruling route fails, the order stays "matching pending" and is not released, as before.
+
+**A rule both routes share.** When the whole catalog has already been given (`全目录`, "full catalog"), the matcher must hand in IDs in the same round. If it asks for more volumes anyway (`{"request_books":[…]}`), the round ends as "未完成" ("incomplete") with `retryable: true` and the reason "全目录已提供，仍请求加读" ("full catalog already given, still asked for more"), and the normal single rerun applies.
+
+**After the fact.** Each must-read item carries `origin` (近期裁定 / 正式条款, recent ruling / formal clause) and `grade`, fixed at seal time. Reports may label clause anchors (`<path>#<id>`) as well as receipt IDs. `review table` adds totals by origin × grade, per-order rows by origin × grade, and missing items by origin.
+
+**Try it.** `python -B examples/library/drill.py` runs both routes on the fictional community library: two orders with clauses on the first screen, a handling-ledger order that submits both results at once, an order whose clause route fails twice and is still released with the "pending" flag, and a package with no usable tag that is refused before any file is written.
+
+**Limits.** The route is only as good as your tags and vocabulary: the kit ships no tooling for labelling clauses, and you prepare `clauses.jsonl` and the side files yourself. The drill's matcher is the deterministic lexical `FakeMatcher`, so its picks say nothing about a real model's recall. The clause catalog is read at `dispatch start` and fixed into the request; later edits do not change an order already in flight.
+
+## 14. Mechanism concepts and evidence review (library API)
+
+**What it solves.** Some requirements are tied to a mechanism, such as "loans" or "opening hours", rather than to a topic. They must reach every task that touches that mechanism whatever the matcher picks, and at acceptance you need to know, criterion by criterion, whether each one was **proven**, **explained as not applicable**, or is **still unproven**. `dtk.concepts` does both deterministically. It is a library API only: there is no CLI command, and `dispatch` does not call it, so you wire it into your own flow.
+
+**Select.** `select(package, groups, *, replaced=None)` takes your own mechanism registry:
+
+- `groups`: `[{name, paths: [glob], products: [...], concepts: [{anchor, criterion, condition, status, stage_terms?, probe?}]}]`. A concept whose `status` is "停用" ("disabled"), or for which `replaced(anchor)` returns true, is skipped.
+- The package fields it reads: `mechanisms`, `adjacent_mechanisms`, `paths`, `products`, `deliverable`, `required_concept_anchors`, `stage`.
+
+A mechanism is considered when it is declared, adjacent, hit by a changed path, or shares a product with the package. Each returned row is the registry entry plus `mechanism`, `tier` and `trigger`:
+
+| `tier` | When |
+|---|---|
+| 必须交 (must deliver) | The mechanism is declared, and the concept is named in `required_concept_anchors` (or, when none is named, one of its `stage_terms` appears in `stage`). With no declared mechanisms, a changed path hitting the mechanism |
+| 自动过 (covered by a probe) | Not a must, but the concept has a registered `probe` |
+| 可待证 (may stay unproven) | Everything else that was considered |
+
+`trigger` is "声明" (declared), the list of matching paths, "邻接" (adjacent) or "产物" (product). An undeclared mechanism name, or a named anchor that is not a current concept of a declared mechanism, raises `ValueError`.
+
+Run from the repository root (for example paste into `python -B -`):
+
+```python
+from dtk import concepts
+
+groups = [
+    {"name": "loans", "paths": ["library/loan.py"], "products": ["counter"],
+     "concepts": [
+         {"anchor": "A", "criterion": "return dates", "condition": "return dates", "status": "active",
+          "stage_terms": ["renewal"]},
+         {"anchor": "B", "criterion": "hold dates", "condition": "hold dates", "status": "active",
+          "probe": {"entry": "runner.py"}}]},
+    {"name": "hours", "paths": ["library/hours.py"], "products": [],
+     "concepts": [{"anchor": "C", "criterion": "opening hours", "condition": "opening hours", "status": "active"}]},
+]
+package = {"mechanisms": ["loans"], "stage": "renewal", "paths": ["library/hours.py"]}
+for row in concepts.select(package, groups):
+    print(row["anchor"], row["mechanism"], row["tier"], row["trigger"])
+# A loans 必须交 声明
+# B loans 自动过 声明
+# C hours 可待证 ['library/hours.py']
+```
+
+**Attach.** `attach(attachment, rows, sources)` adds every selected anchor to the attachment's `required_reading` as must-read (marked `via: "机制确定性附入"`, "attached deterministically by mechanism"), removes it from `reference_titles`, adds it to `planned_anchors` and `script_ids`, stores the rows in `mechanism_concepts`, and adds an empty `concept_difference_template` (`{"differences": [], "readings": []}`) for the worker to fill in. `sources` maps an anchor to its receipt (`subject`, `question`, `answer`); without one, the concept's `condition` is used as the title.
+
+**Review.** `review(rows, evidence, release=None, *, difference_file="concept-differences.json", ruling_exists=None, compare=None)` resolves each (mechanism, anchor, criterion) to one of four states. `evidence` is a list of `{path, sha256}`; a file whose digest no longer matches is not trusted.
+
+| State | How it is reached |
+|---|---|
+| 已验证 (verified) | A reading file, linked either through the difference file's `readings` (`{anchor, sha256}`) or by having the file name of the concept's `probe.file`, has a matching digest, `passed: true`, a non-empty `release` (equal to `release` when you pass one), the same anchor and criterion, and `observations` with finite numbers **on both sides of the switch**: `enabled`/`disabled`, `on`/`off` or `开启`/`关闭`. Pass `compare` to use your own check instead |
+| 已说明 (explained) | The difference file says `"state": "不适用"` (not applicable) **with a non-empty reason** |
+| 已改动 (changed) | The difference file says `"state": "已改动"` and names a `new_receipt` that differs from the anchor and for which `ruling_exists` returns true; otherwise a warning is raised and the state stays unproven |
+| 待证 (unproven) | The default: no qualifying evidence and no explanation |
+
+"Not applicable" and "unproven" are deliberately different: the first is a reasoned statement someone signed off on, the second only means nothing was shown. The result has `states`, `counts`, `pending`, `required_missing` (must-deliver concepts that are not verified), `verified_readings` and `warnings`. A passing reading for a concept that already has a difference entry keeps the difference state and adds a warning.
+
+The tests use the same loans/hours registry with concepts A, B and C, and run offline:
+
+```powershell
+python -B -m unittest discover -s tests -p test_concepts.py
+```
+
+**Limits.** You supply the registry, the receipts and the evidence files; the kit includes no probes that produce readings (see [known limitations](known-limitations.md)). A probe reading without numbers on both sides of the switch is never accepted as proof. Mechanism, tier and state names are in Chinese.
+
+## 15. Progress view
+
+`python -B -m dtk.progress` derives a status for each "task + stage" from dispatch orders, reports, acceptances, stops and open questions, without self-reported progress. See [Progress view](progress-view.md).

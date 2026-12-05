@@ -5,9 +5,9 @@ English | [简体中文](README.zh-CN.md)
 decision-trace-kit is a stdlib-only Python toolkit for projects where a person makes decisions in
 chat and AI agents carry out the work. It records every decision word for word and checks that none
 are dropped. Before each task is handed out, it gives the worker only the few decisions that apply,
-without pasting the whole history. You can check that it works with the 55 tests and a scripted
+without pasting the whole history. You can check that it works with the 90 tests and a scripted
 end-to-end drill on a fictional project; both run offline with no model and no API key
-(`python -B -m unittest discover -s tests`, `python examples/library/drill.py`).
+(`python -B -m unittest discover -s tests`, `python -B examples/library/drill.py`).
 
 **Origin.** The kit was distilled from the coordination tooling of a private project in which
 several AI agents worked together. The code was written by AI models, working to the author's
@@ -35,11 +35,35 @@ The kit came out of a real project, and it addresses each problem separately:
 | Goal | What the kit does |
 |---|---|
 | Don't lose decisions | Every ruling is filed the moment it is made and recorded verbatim (question and answer). Coverage is checked **per sentence fragment of the original wording**, not "some document mentions it somewhere". Uncovered fragments, overdue open questions and ledger mismatches are reported. An optional per-domain switch blocks new work until the gaps are fixed. |
-| Find the one that matters | Before a task is dispatched, a **small model** reads a one-line-per-ruling catalog plus the task package. It returns two tiers of IDs: *must* and *maybe*. Scripts then drop invalid IDs and apply the **registered** supersede/narrow/supplement relations. They attach the exact wording and put only *must* items on a capped first screen (≤1,400 chars). |
+| Find the one that matters | Before a task is dispatched, a **small model** reads a one-line-per-ruling catalog plus the task package. It returns two tiers of IDs: *must* and *maybe*. Scripts then drop invalid IDs and apply the **registered** supersede/narrow/supplement relations. They attach the exact wording and put only *must* items on a capped first screen (≤1,400 chars). An optional second route does the same for older rules already consolidated into clause documents, with its own caps. |
 | Don't waste tokens | Indexing, deduplication, validation and ranking run locally in Python. The model reads only the catalog and what is actually shown. After the task, the worker labels each must-read ruling *used / relevant but didn't change anything / not relevant*. Those labels go into **statistics only**, so you can measure over-fetching without letting a worker quietly weaken a rule. |
 
 The matching step can be swapped out. The included drill uses a deterministic fake matcher, so it
 runs with **no model and no network**.
+
+## Optional parts
+
+Three parts can be used on their own or added to the flow above. All three run without a model.
+
+- **Formal-clause route.** Receipts cover rulings as they were made; older rulings that have been
+  consolidated into clause documents never appear in the receipt catalog. Set `clauses.dir` and
+  each dispatch order gets a second request in the same claim. The script picks the candidate
+  clauses by tag lookup (a tag vocabulary plus adjacent concepts). The matcher chooses from that list
+  under its own *must*/*maybe* caps, and both routes merge into one attachment and one first screen.
+  Each route is retried on its own. If the clause route still fails, the order goes out marked
+  "formal-clause matching pending"; if the receipt route fails, it is held as before. The drill shows
+  all of this. Limits: recall depends on your tags, and the kit has no clause-labelling tools.
+  See [concepts §13](docs/concepts.md#13-the-formal-clause-route-optional-second-route).
+- **Mechanism concepts and evidence review** (`dtk.concepts`, library API). Picks, from your own
+  registry of mechanisms, the acceptance criteria a task must deliver, attaches them as must-read,
+  and at close-out resolves each criterion to verified, explained (not applicable, with a reason),
+  changed, or still unproven. A probe reading counts only if its file digest matches and it has
+  numbers on both sides of the switch. No CLI; you supply the registry and the evidence.
+  See [concepts §14](docs/concepts.md#14-mechanism-concepts-and-evidence-review-library-api).
+- **Progress view** (`python -B -m dtk.progress`). Derives one status per "task + stage" from
+  dispatch orders, reports, acceptances, stops and open questions, never from self-reports, and lists
+  inconsistencies between the records (A1–A9). It reads no database and no git; you pass the records in.
+  See [docs/progress-view.md](docs/progress-view.md).
 
 ## How it fits together
 
@@ -77,7 +101,7 @@ dispatch draft + task package ──dispatch start──▶ plain-text request (
 Requirements are listed in the next section. From the repository root:
 
 ```powershell
-python examples/library/drill.py
+python -B examples/library/drill.py
 ```
 
 The drill builds a fictional project, a small community library, in a fresh temporary directory
@@ -97,12 +121,23 @@ and walks the whole chain:
 - It writes the statistics table and scores against example answers.
 - It runs the handling ledger: claim, takeover (generation 1 → 2), a stale result rejected, a send
   refused before sealing, the sealed order verified, and the attachment read back.
+- It runs the formal-clause route: clauses appear on the first screen next to receipts, both
+  routes' results are submitted together in the handling ledger, a clause route that fails twice
+  still lets the order go out with a "pending" flag, and a package with no usable tag is refused
+  before any file is written.
 - It shows the stop gate.
 
 Run the tests:
 
 ```powershell
 python -B -m unittest discover -s tests
+```
+
+Derive a progress view from the fictional library's records (writes `progress.md` and
+`progress.json`):
+
+```powershell
+python -B -m dtk.progress --records examples/library/progress/records.json --out <output-dir>
 ```
 
 On a console that isn't UTF-8 (for example Git Bash on Chinese Windows, or a minimal Linux locale),
@@ -127,7 +162,8 @@ python -m dtk --config dtk.json ledger check
    untested example that uses the official `anthropic` SDK.
 
 `python -m dtk --help` lists all commands: submit, receive, resolve, pending, witness-check, ledger,
-gate, relations, sync, scope, score, match, dispatch, review, orphans, search and brief.
+gate, relations, sync, scope, score, match, dispatch, clauses, review, orphans, search and brief.
+The progress view has its own entry point, `python -m dtk.progress`.
 
 ## Requirements
 
@@ -167,7 +203,8 @@ everything that was left out and the places where the source itself was still un
 
 | Document | Contents |
 |---|---|
-| [docs/concepts.md](docs/concepts.md) | Concepts: receipts and fragments, obligations and exemptions, coverage, minor and open items, supersede relations, scope, two-tier matching, attachment and first screen, after-the-fact relevance, held-out blind tests, orphan check, blocking switch |
+| [docs/concepts.md](docs/concepts.md) | Concepts: receipts and fragments, obligations and exemptions, coverage, minor and open items, supersede relations, scope, two-tier matching, attachment and first screen, after-the-fact relevance, held-out blind tests, orphan check, blocking switch, formal-clause route, mechanism concepts and evidence review |
+| [docs/progress-view.md](docs/progress-view.md) | Progress view: record format, how each status is derived, the A1–A9 checks, rule table |
 | [docs/integration-guide.md](docs/integration-guide.md) | Integration guide: every config field, directory layout, every command, wiring into your own dispatch flow, plugging in a real model |
 | [docs/design-notes.md](docs/design-notes.md) | Design trade-offs and measured lessons from the original project, including approaches that failed |
 | [docs/known-limitations.md](docs/known-limitations.md) | Known limitations and open disagreements in the source |
@@ -183,6 +220,10 @@ dtk/                 the toolkit (CLI: python -m dtk)
   relations.py       receipt-level relations (replace / narrow / supplement)
   scope.py terms.py  lookup of reviewed fragments by deliverable, path, topic (the script path)
   catalog.py         mechanical catalog, matcher request, two-tier result validation, attachment
+  clauses.py         formal-clause data: catalog, vocabulary, labels, grades, tag lookup, corrections
+  clause_route.py    formal-clause route: request, result validation, merge into the attachment
+  concepts.py        mechanism concepts: deterministic selection, attachment, evidence review
+  progress.py        progress view (python -m dtk.progress); rules in progress_rules.json
   matcher.py         pluggable matchers: FakeMatcher (deterministic), CommandMatcher (external)
   dispatch.py        pre-dispatch matching flow (start/claim/tick/finish/seal), stop gate
   handling.py        optional handling ledger: claim, takeover generations, seal registry
@@ -193,6 +234,7 @@ dtk/                 the toolkit (CLI: python -m dtk)
   brief.py           capped start-of-task brief
   sync.py            mechanical catalog rows from received rulings
   prompts/dispatch-v4.txt  matcher instructions
+  prompts/clause-reading-v2.txt  formal-clause reading instructions
 examples/library/    fictional example project and the drill
 examples/matchers/   example matcher using Claude Haiku 5.5 (the only file needing a third-party package)
 tests/               unit and end-to-end tests (stdlib only)

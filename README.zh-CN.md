@@ -47,17 +47,23 @@ sync：机械编目录（标题、所答问题、答复、领域）      人读�
 ```powershell
 git clone <本仓库> decision-trace-kit
 cd decision-trace-kit
-python examples/library/drill.py
+python -B examples/library/drill.py
 ```
 
-演练在一个新的临时目录里跑完整条链：提交 5 条虚构裁定和 1 个未决问题 → 对账（指出一段三项要求的原话只登记了两项）→ 演示拦截开关 → 机械编目录 → 两张派工单的匹配、随单附件和首屏（一张演示局部改用与补充，一张演示完全取代）→ 两份回报（先交一份缺判的被退回）→ 统计表 → 按示例答案评分 → 办理登记（领取、接管代次 1→2、旧代次结果不采用、封单前送发被拒、封单后校验通过、工作线读回附件）→ 停工接缝。
+演练在一个新的临时目录里跑完整条链：提交 5 条虚构裁定和 1 个未决问题 → 对账（指出一段三项要求的原话只登记了两项）→ 演示拦截开关 → 机械编目录 → 两张派工单的匹配、随单附件和首屏（一张演示局部改用与补充，一张演示完全取代）→ 两份回报（先交一份缺判的被退回）→ 统计表 → 按示例答案评分 → 办理登记（领取、接管代次 1→2、旧代次结果不采用、封单前送发被拒、封单后校验通过、工作线读回附件）→ 正式条款一路（首屏里条款与收件并列、办理登记模式下两路结果一次交回、条款一路两次失败仍照发并标明待办、没有可用标签的工作包在写出任何文件前被拒）→ 停工接缝。
 
 控制台不是 UTF-8 时（例如中文 Windows 上的 Git Bash）中文输出可能乱码，设 `PYTHONUTF8=1` 或用 `python -X utf8` 运行。环境要求（Python 版本、硬链接、交接目录不得在 Git 工作树内等）见英文 README 的 Requirements 一节。不需要模型或网络。
 
-跑测试：
+跑测试（90 项）：
 
 ```powershell
 python -B -m unittest discover -s tests
+```
+
+用虚构图书室的记录生成进度视图（写出 `progress.md` 与 `progress.json`）：
+
+```powershell
+python -B -m dtk.progress --records examples/library/progress/records.json --out <输出目录>
 ```
 
 在你的项目里用：复制 `examples/library/dtk.json` 改成自己的领域、交付物和任务映射，建好 `obligations/` 与 `obligations/scope/` 目录，然后
@@ -67,11 +73,20 @@ python -m dtk --config dtk.json submit --type ruling --line desk --domain lendin
 python -m dtk --config dtk.json ledger check
 ```
 
+## 可选部分
+
+以下三部分可以单独用，也可以接进上面的流程，都不需要模型。
+
+- **正式条款一路**：收件记录的是裁定当时的原样；已经整理进条款文档的更早裁定不在收件目录里。设了 `clauses.dir`，每张派工单在同一次领取里多一份请求：脚本按标签查表（标签词表加邻接概念）给出候选条款，匹配器在独立的 must／maybe 名额内选，两路合成一份附件、一个首屏。两路分别重跑；条款一路仍失败时照发并标“正式条款匹配待办”，收件一路失败则同以前一样不放行。演练里都有。限制：召回取决于标签质量，工具包不带条款标注工具。见[概念第 13 节](docs/zh-CN/concepts.md#13-正式条款一路可选的第二路)。
+- **机制概念与证据复核**（`dtk.concepts`，库 API）：从项目自己的机制表里挑出本任务必须交的验收判据，作为必读附入；收尾时把每条判据判为已验证、已说明（不适用且写明理由）、已改动或待证。探针读数只有文件摘要相符、且开关两侧都有数值才算证明。没有命令行入口，机制表与证据由调用方提供。见[概念第 14 节](docs/zh-CN/concepts.md#14-机制概念与证据复核库-api)。
+- **进度视图**（`python -B -m dtk.progress`）：从派工单、回报、验收、停工和待决问题派生每个“任务＋阶段”的状态，不采信自报，并列出记录之间的不一致（A1–A9）。不读数据库、不调 git，记录由调用方交进来。见 [docs/zh-CN/progress-view.md](docs/zh-CN/progress-view.md)。
+
 ## 文档
 
 | 文档 | 内容 |
 |---|---|
-| [docs/zh-CN/concepts.md](docs/zh-CN/concepts.md) | 收件与原话片段、义务与豁免、覆盖、次要与未决、取代关系、适用范围、两档匹配、随单附件与首屏、事后相关性、留出题盲测、孤儿检查、拦截开关 |
+| [docs/zh-CN/concepts.md](docs/zh-CN/concepts.md) | 收件与原话片段、义务与豁免、覆盖、次要与未决、取代关系、适用范围、两档匹配、随单附件与首屏、事后相关性、留出题盲测、孤儿检查、拦截开关、正式条款一路、机制概念与证据复核 |
+| [docs/zh-CN/progress-view.md](docs/zh-CN/progress-view.md) | 进度视图：记录格式、状态怎样派生、A1–A9 检查、规则表 |
 | [docs/zh-CN/integration-guide.md](docs/zh-CN/integration-guide.md) | 配置逐项说明、目录约定、每个命令、怎样接进自己的派工流程、怎样接真实小模型 |
 | [docs/zh-CN/design-notes.md](docs/zh-CN/design-notes.md) | 为什么这样设计，原项目实测数字，走不通的路 |
 | [docs/zh-CN/known-limitations.md](docs/zh-CN/known-limitations.md) | 没做的事、来源里仍有分歧的地方 |
@@ -87,6 +102,10 @@ dtk/                 工具包（命令行入口 python -m dtk）
   relations.py       原件级取代关系（完全取代／局部改用／补充）
   scope.py terms.py  按交付物、路径、话题反查已核片段（脚本这一路）
   catalog.py         机械目录、匹配请求、两档结果校验、合并、附件与首屏、逐级定位漏件
+  clauses.py         正式条款数据：条款目录、词表、标签、主次、查表、更正关系
+  clause_route.py    正式条款一路：请求、结果校验、并入随单附件
+  concepts.py        机制概念：确定性选取、附入附件、证据复核
+  progress.py        进度视图（python -m dtk.progress）；规则表 progress_rules.json
   matcher.py         可插拔匹配器：FakeMatcher（确定性）、CommandMatcher（外部命令）
   dispatch.py        派工前匹配流程（start/claim/tick/finish/seal），停工接缝
   handling.py        可选的办理登记：实名领取、接管代次、封单登记与发送前校验
@@ -97,6 +116,7 @@ dtk/                 工具包（命令行入口 python -m dtk）
   brief.py           有上限的开工简报
   sync.py            把已收裁定机械编入目录
   prompts/dispatch-v4.txt  匹配指令
+  prompts/clause-reading-v2.txt  正式条款读取指令
 examples/library/    虚构示例项目与演练脚本
 examples/matchers/   接 Claude Haiku 5.5 的匹配器示例（唯一需要第三方包的文件）
 tests/               单元与端到端测试（只用标准库）

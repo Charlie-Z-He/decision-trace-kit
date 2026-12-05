@@ -51,6 +51,13 @@
 | `handling.secretary` | 办理登记的首办人（唯一能首次领取匹配请求的承办人）；留空则派工走文件领取的简易模式 | `null` |
 | `handling.fallbacks` | 后备人列表（写明原因可接管），不得含首办人 | `[]` |
 | `handling.db` | 办理库文件名，相对派工根 | `handling.sqlite3` |
+| `clauses.dir` | 正式条款数据目录（见[正式条款数据](#正式条款数据)）。设了即启用正式条款一路；留空则派工只走近期裁定一路 | `null` |
+| `clauses.prompt` / `prompt_version` / `prompt_sha256` | 条款读取指令文件、版本名，以及可选的指令摘要（设了就核对，不符不出请求） | `dtk/prompts/clause-reading-v2.txt` / `clause-reading-v2` / 不核对 |
+| `clauses.model` | 这一路的模型名，只记入元数据 | `unspecified` |
+| `clauses.top` | 清单取查表排名前多少条（常驻条款另加） | 150 |
+| `clauses.limits` | 这一路两档上限，与 `matching.limits` 分开 | `{"must":12,"maybe":12}` |
+| `clauses.label` | 这一路在提示与报错里的称呼 | 正式条款 |
+| `clauses.manifest_schema` / `manifest_limits` | 每份请求清单的 schema 名；是否把上限写进清单（关掉时校验按 12/12） | `clause-request-v1` / `true` |
 | `brief.max_chars` | 首屏与开工简报的总字符上限 | 1,400 |
 | `brief.blocks` | 开工简报里固定出现的提示行（项目自定） | `[]` |
 
@@ -85,6 +92,26 @@
 
 `fragments.jsonl` 的 `quote` 须在对应原件答复里**唯一**出现；`state` 用 C（用户确认）/ B（执行基线）才算现行，P/Q/S 只作提示。
 
+### 正式条款数据
+
+只在设了 `clauses.dir` 时需要（见[概念第 13 节](concepts.md#13-正式条款一路可选的第二路)）。示例项目在 `examples/library/clauses/` 有一套完整数据。
+
+```
+<clauses.dir>/
+    clauses.jsonl      条款：{"anchor":"<路径>#<编号>","domain","title","scope","state","points":[{"state","text"}],"successors":[]}
+                       state 为 S 的条款不进清单，编号按 successors 转向
+    redirects.jsonl    可选：{"old","to":[锚],"kind","note"}，例如合并重复登记的旧锚
+    vocabulary.json    {"version","tags":[{"id","class","name","includes","excludes","synonyms","related"?,"paths"?}]}
+                       id 前缀 d. 交付物（须对应配置里的交付物）、m. 模块或目录（paths 为 glob）、c. 概念
+    labels.jsonl       {"anchor","tags","basis","insufficient"?,"text_sha"?}；basis 须逐字出现在条款里
+    supplement.jsonl   可选：{"anchor","tags","basis","source","by","date"}，只加不减
+    grades.jsonl       可选：{"anchor","grade":"主要|次要","basis","by"}；未登记的为“未分级”
+    questions.jsonl    可选：{"anchor","source","question","quotes"?}，条款当时所答的问题与原话
+    relations.jsonl    可选：收件→条款更正关系 {"old":条款锚,"new":收件号,"kind":"replace|narrow|supplement","scope","basis","by","date"}
+```
+
+`python -m dtk --config dtk.json clauses check` 校验以上全部数据并打印摘要（条款数、转向数、词表规模、同义词冲突、已定主次数、按领域的标签不可用条款、更正关系）；更正关系有问题时退出码为 1，包括关系里的收件尚未进目录的情形。`clauses preview --package 工作包.json` 不调模型，显示工作包解析出的标签，以及查表会放进 must、maybe 和常驻的条款。
+
 ## 4. 命令
 
 所有命令形如 `python -m dtk --config dtk.json <命令>`（或设环境变量 `DTK_CONFIG`）。出错时退出码 1，错误信息写到标准错误。
@@ -118,6 +145,8 @@
 | `scope --observe <原件号> --task T --repo R --base SHA --head SHA` | 收尾回填：把本次差分的路径记为该原件“曾参考”，供日后路径查询给出线索 |
 | `score --inputs 工作包.jsonl --answers 答案.jsonl --out 评分.json` | 给范围索引这一路评分 |
 | `match prepare/replay/score --trial 新目录 --packages 工作包.jsonl [--answers …]` | 离线批量匹配试验：prepare 写请求；匹配器写结果后 replay 生成附件；score 逐级定位漏件 |
+| `clauses check` | 校验正式条款数据与“收件→条款”更正关系（见[正式条款数据](#正式条款数据)） |
+| `clauses preview --package 工作包.json` | 不调模型，显示工作包的标签与条款查表结果 |
 
 ### 派工
 
@@ -139,11 +168,11 @@
 | `dispatch status --root R [--order O]` | 列未领取的请求，或某单各次尝试的状态 |
 | `dispatch claim --root R --order O [--actor 首办人]` | 首办人领取，返回代次；已有承办人或已办结则拒绝 |
 | `dispatch takeover --root R --order O --actor 后备人 --reason "…"` | 后备人写明原因接管，代次加一，原领取记“撤销” |
-| `dispatch submit --root R --order O --actor A --generation G --result 结果.json` | 交本代结果；不是当前承办人或代次不符记“迟到结果”、不采用；采用后立即生成附件 |
+| `dispatch submit --root R --order O --actor A --generation G --result 结果.json [--clause-result 条款结果.json]` | 交本代结果（启用正式条款一路时两路结果同一次提交，至少交一路）；不是当前承办人或代次不符记“迟到结果”、不采用；采用后立即生成附件 |
 | `dispatch finish --root R --order O` | 凭办理库里已采用的结果重放附件投影（崩溃恢复用） |
 | `dispatch verify --root R --order O [--dispatch …] [--evidence-root …]` | 发送前校验：正文须与封单登记一致，附件可读、属于本单、匹配完成 |
 
-`jobs/O/draft.json` 形如 `{"sequence":1,"envelope":{"id":O,"task":T,"line":L,"instruction":"…"}}`；`jobs/O/package.json` 形如 `{"id":O,"task":T,"deliverable":X,"domain"?:D,"paths":[…],"topics":[…],"goal":"…"}`。`envelope` 里其它字段原样保留。
+`jobs/O/draft.json` 形如 `{"sequence":1,"envelope":{"id":O,"task":T,"line":L,"instruction":"…"}}`；`jobs/O/package.json` 形如 `{"id":O,"task":T,"deliverable":X,"domain"?:D,"paths":[…],"topics":[…],"goal":"…"}`。`envelope` 里其它字段原样保留。启用正式条款一路时，`package.json` 还可带 `"tags":[…]`（词表编号）；派工目录另有 `run-N/clauses/`（条款请求、清单与结果）、`clauses-N.json`（第 N 次正式条款一路结论）、`adopted-N/`（办理登记模式下已采用结果的原字节，`finish` 只从这里读）以及需要时的 `ungraded-clauses.json`。
 
 ### 回报与统计
 
@@ -162,6 +191,8 @@
 | `search "问法" [--domain D] [--include-history]` | 裁决清单检索（取代链自动跳到现行条款） |
 | `brief --task T [--line L] [--package 工作包.json]` | 有上限的开工简报；默认先对交付物领域跑拦截开关，`--no-gate` 跳过 |
 
+进度视图有独立入口，不读 `dtk.json`：`python -m dtk.progress --records 记录.json [--rules 规则表.json] [--out 目录]`。详见[进度视图](progress-view.md)。
+
 ## 5. 接进自己的派工流程
 
 推荐的接缝位置：**派工草稿定稿之后、现有发送检查之前**。
@@ -177,6 +208,8 @@
 **办理登记模式**（`dtk.handling.Handling`，传给 `Match(..., handling=h)`）：适合匹配由常驻会话或多人轮值承办的部署。请求在 `start` 时登记，同一（单号, 尝试号）只能绑定一份请求字节；只有首办人能首次领取，后备人写明原因可接管，每次领取或接管代次加一；交结果须是当前承办人且代次相符，否则记“迟到结果”不采用；已采用的结果只能原样重交。领取与接管受停工约束，交结果不受（在途结果可以落库，但停工期间不能封单）。`seal` 在办理库登记（单号 → 最终正文摘要、附件摘要），同单不可改；**你的发送器发送前调用 `Handling.verify_dispatch(envelope, evidence_roots)`**，正文被改过、附件不在登记目录、附件属于别单或匹配待办都会被拒。
 
 `Handling` 留了两个回调：`notify(order, attempt, digest)` 在新请求待领取且所在线未停工时调用一次（原项目是给秘书信箱投指针）；`witness(actor, action, key)` 在每次领取、接管、交结果前调用，抛异常即拒绝。原项目用它从承办会话自己的原生日志里核出带随机号的那条命令（“实名调用见证”），以防冒名领取；这与本机会话日志格式绑定，未迁入，默认不核。没有接 `witness` 时，`--actor` 只是自报身份，**不要把它当作身份认证**。
+
+**机制概念**（`dtk.concepts`，可选）：项目若登记了机制及其验收判据，可对工作包调 `select()`，在自己的流程生成附件字典时用 `attach()` 把结果附进去，收尾时对工作线的差异文件和探针读数调 `review()`。`dispatch` 不调用这些函数，接在哪里由你决定；注意 `finish` 会按摘要发布附件，之后再改的内容不属于封单的附件。详见[概念第 14 节](concepts.md#14-机制概念与证据复核库-api)。
 
 **授权**：匹配完成只表示阅读材料已备齐，不产生派工权。谁能派、能否发送、何时停工，仍由你的流程决定。
 

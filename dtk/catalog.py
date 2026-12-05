@@ -378,8 +378,11 @@ def request_file(cat, req):
     return cat.root / "requests" / req["key"] / f"r{req['round']:02}" / "request.txt"
 
 
-def process(cat, p, imported=None, scoring=False):
-    """一轮或数轮文件交接。结果未到返回“未完成”；到了就校验、合并、生成附件。"""
+def process(cat, p, imported=None, scoring=False, result_root=None):
+    """一轮或数轮文件交接。结果未到返回“未完成”；到了就校验、合并、生成附件。
+
+    result_root：办理登记模式下只从已采用结果的独立目录读结果，不读匹配器写过的路径。
+    """
     from .scope import connect
     provided = cat.initial(p)
     trail = []
@@ -395,7 +398,7 @@ def process(cat, p, imported=None, scoring=False):
                 raise ValueError("已固定请求与当前定义不符")
         else:
             publish(request_path, render(req))
-        result_path = Path(imported or cat.root) / req["result_path"]
+        result_path = Path(imported or result_root or cat.root) / req["result_path"]
         if imported is None and not scoring:
             result_path.parent.mkdir(parents=True, exist_ok=True)
         offered = {r["id"] for k in provided for r in cat.books[k][1]}
@@ -423,7 +426,8 @@ def process(cat, p, imported=None, scoring=False):
                 values = obj["request_books"]
                 if req["catalog_mode"] == "全目录":
                     return dict(package=p["id"], key=req["key"], status="未完成",
-                                reason="全目录已提供，仍请求加读", rounds=trail)
+                                reason="全目录已提供，仍请求加读", retryable=True,
+                                rounds=trail)
                 if (not isinstance(values, list) or not all(isinstance(x, str) for x in values)
                         or len(set(values)) != len(values) or not 1 <= len(values) <= 4
                         or not set(values) <= set(cat.books) - set(provided)):

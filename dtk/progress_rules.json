@@ -1,0 +1,30 @@
+{
+ "schema": "dtk-progress-rules-v1",
+ "version": "progress-rules-v1",
+ "statuses": [
+  {"name": "验收通过", "when": "latest_report_passed", "note": "本轮最新回报的提交号有通过结论的验收记录（同一提交多条验收取最新一条）"},
+  {"name": "退回返工", "when": "latest_report_returned", "note": "本轮最新回报被验收退回，或其办理结果属于 returned_outcomes；新派工单或新回报会开启新的一轮"},
+  {"name": "已回待验", "when": "has_latest_report", "note": "本轮有回报，尚无绑定它的验收结论"},
+  {"name": "已派未回", "when": "dispatch_without_report", "note": "本轮派工单已发出，尚无对应回报"},
+  {"name": null, "when": "baseline_only", "use": "baseline", "note": "没有体系内记录（baseline_overridden_by 所列类型）时取初始状态"},
+  {"name": "未派工", "when": "always", "note": "没有派工单，也没有初始状态"}
+ ],
+ "baseline_overridden_by": ["dispatch", "report"],
+ "returned_outcomes": ["returned"],
+ "verdicts": {"pass": ["通过"], "fail": ["不通过", "退回"]},
+ "overlays": [
+  {"name": "等你决定", "when": "open_question", "statuses": null, "note": "该任务（或该阶段）挂有未答复的待用户决定问题；不限主状态"},
+  {"name": "停工", "when": "stopped", "statuses": ["未派工", "已派未回", "退回返工", "不确定"], "note": "承办线或全线有未解除的停工令；已回待验与验收通过不受影响"}
+ ],
+ "checks": [
+  {"id": "A1", "level": "错误", "when": "report_commit_missing", "text": "回报写的提交号在仓库里不存在"},
+  {"id": "A2", "level": "错误", "when": "acceptance_not_latest", "text": "验收记录绑的提交号不是最新回报的提交号（验的是旧版）"},
+  {"id": "A3", "level": "错误", "when": "acceptance_without_report", "text": "有验收记录但没有任何回报"},
+  {"id": "A4", "level": "错误", "when": "report_without_dispatch", "text": "有回报但找不到对应派工单（绕过派工）"},
+  {"id": "A5", "level": "错误", "when": "obligation_unfulfilled", "text": "派工单带的义务在回报中没有落实"},
+  {"id": "A6", "level": "提示", "when": "dispatch_overdue", "hours": null, "text": "派出后超过提示时限仍无回报（时限只作提示，不作硬规则；hours 为空即不检查）"},
+  {"id": "A7", "level": "提示", "when": "baseline_unconfirmed", "text": "初始状态未经用户确认"},
+  {"id": "A8", "level": "错误", "when": "registry_mismatch", "text": "任务登记的当前阶段早于已有记录的阶段，或记录引用了登记里没有的任务／阶段"},
+  {"id": "A9", "level": "错误", "when": "link_unverified", "text": "记录关联待核：调用方核对时对不上（如验收写的回报号不存在或任务、提交、阶段不符），该记录未计入"}
+ ]
+}

@@ -19,6 +19,8 @@
 - 交结果须是当前承办人且代次相符，否则记“迟到结果”、不采用；已采用的结果只能原样重交；
 - 领取与接管受停工约束，交结果不受（停工期间已在跑的结果仍可落库，但不会被封单发送）；
 - 封单登记 (单号 → 最终正文摘要, 附件摘要)，同单不能改；发送前须逐项核对。
+- 一单两请求时（正式条款一路），正式条款请求的摘要记进 match_events（kind 为“正式条款请求”），
+  match_requests 仍是一单一行；交结果时两路一次交回，统一封装为 match-submit-v2。
 """
 from contextlib import closing
 import json
@@ -27,6 +29,8 @@ import sqlite3
 import time
 
 from .util import sha
+
+CLAUSE_EVENT = "正式条款请求"
 
 
 def require(value, message):
@@ -105,8 +109,28 @@ class Handling:
                       (*key, line, digest, path.stat().st_mtime))
             prior = c.execute("SELECT line,digest FROM match_requests WHERE id=? AND attempt=?", key).fetchone()
             require(tuple(prior) == (line, digest), "同号请求已绑定其他内容")
+            if "clause_request" in signal:
+                # 一单两请求：正式条款请求的摘要记进既有事件表，不改 match_requests 的“一单一行”。
+                clause = sha(Path(signal["clause_request"]).read_bytes())
+                require(signal["clause_request_sha256"] == clause, "正式条款请求摘要不符")
+                bound = self._clause_digest(c, key)
+                if bound is None:
+                    row = c.execute("SELECT * FROM match_requests WHERE id=? AND attempt=?", key).fetchone()
+                    self._log(c, row, CLAUSE_EVENT, "", clause)
+                require(bound in (None, clause), "同号正式条款请求已绑定其他内容")
         self._tx(run)
         self.observe()
+
+    @staticmethod
+    def _clause_digest(c, key):
+        row = c.execute("SELECT detail FROM match_events WHERE id=? AND attempt=? AND kind=? ORDER BY seq LIMIT 1",
+                        (*key, CLAUSE_EVENT)).fetchone()
+        return row["detail"] if row else None
+
+    def clause_digest(self, key):
+        """登记时绑定的正式条款请求摘要；没有两路请求时为 None。"""
+        with closing(self.connect()) as c:
+            return self._clause_digest(c, tuple(key))
 
     def observe(self):
         """给尚未通知、未被领取、所在线未停工的请求发一次通知。停工中的请求保留，复工后再通知。"""
@@ -178,10 +202,15 @@ class Handling:
     def takeover(self, key, actor, digest, reason):
         return self.update("takeover", key, actor, digest, reason=reason)
 
-    def submit(self, key, actor, digest, generation, payload):
-        require(isinstance(payload, bytes), "结果须为原始字节")
-        require(isinstance(json.loads(payload), dict), "结果须为 JSON 对象")
-        return self.update("submit", key, actor, digest, generation, payload=payload)
+    def submit(self, key, actor, digest, generation, payload=None, clause_payload=None):
+        """交本代结果。提交了几路只由实际传入的参数决定：payload 是近期裁定一路、clause_payload 是
+        正式条款一路，各存原字节，统一封装后入库；正式条款一路解析不了也收下，由 finish 判拒收并重跑。"""
+        from .clause_route import pack
+        for part in (payload, clause_payload):
+            require(part is None or isinstance(part, bytes), "结果须为原始字节")
+        if payload is not None:
+            require(isinstance(json.loads(payload), dict), "结果须为 JSON 对象")
+        return self.update("submit", key, actor, digest, generation, payload=pack(payload, clause_payload))
 
     def result(self, key):
         with closing(self.connect()) as c:

@@ -82,6 +82,21 @@ DEFAULTS = {
         "secretary": None,              # 首办人（唯一能首次领取的承办人）
         "fallbacks": [],                # 后备人（可写明原因接管）
     },
+    "clauses": {
+        # 正式条款一路（派工前与近期裁定一路同时匹配）。dir 留空则不启用，派工只走近期裁定一路。
+        # 目录下的文件见 dtk/clauses.py 开头的说明。
+        "dir": None,
+        "prompt": None,                 # 读取指令文件；空则用 dtk/prompts/clause-reading-v2.txt
+        "prompt_version": "clause-reading-v2",
+        "prompt_sha256": None,          # 设了就核对指令文件摘要，不符不出请求
+        "model": "unspecified",
+        "top": 150,                     # 清单取查表前多少名（另加常驻条款）
+        "limits": {"must": 12, "maybe": 12},
+        # 这一路在提示与报错里的称呼（“<称呼>一路”“<称呼>读取指令…”）；已有项目可沿用自己的叫法。
+        "label": "正式条款",
+        "manifest_schema": "clause-request-v1",
+        "manifest_limits": True,        # 清单里记下两档上限；关掉时校验按默认 12/12
+    },
     "brief": {
         "max_chars": 1400,
         # 固定提示行，按顺序放在简报里；项目自定
@@ -134,7 +149,10 @@ class Config:
         return self.data["deliverables"]
 
     def path(self, key):
-        value = self.data["paths"].get(key)
+        return self.path_of(self.data["paths"].get(key))
+
+    def path_of(self, value):
+        """配置里的路径：相对路径以配置文件所在目录为基准；None 原样返回。"""
         if value is None:
             return None
         p = Path(value).expanduser()

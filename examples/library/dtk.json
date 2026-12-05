@@ -39,6 +39,9 @@
       "desk-coordinator"
     ]
   },
+  "clauses": {
+    "dir": "clauses"
+  },
   "brief": {
     "max_chars": 1400,
     "blocks": [

@@ -121,7 +121,9 @@ class CatalogTest(CatalogCase):
         cat.export()
         state = process(cat, self.package)
         self.write(cat, state, {"request_books": ["bakery-01"]})
-        self.assertEqual(process(cat, self.package)["reason"], "全目录已提供，仍请求加读")
+        invalid = process(cat, self.package)
+        self.assertEqual(invalid["reason"], "全目录已提供，仍请求加读")
+        self.assertTrue(invalid["retryable"])
 
     def test_tampered_book(self):
         cat = Catalog(self.cfg, self.trial("t6"))

@@ -1,0 +1,50 @@
+{
+ "as_of": "2031-03-20T09:00:00Z",
+ "tasks": [
+  {"task": "W01", "stage": "上线", "stages": ["设计", "实现", "上线"], "line": "web-desk", "ref": "tasks.md#W01"},
+  {"task": "W02", "stage": "实现", "stages": ["设计", "实现"], "line": "web-desk", "ref": "tasks.md#W02"},
+  {"task": "H01", "stage": "初稿", "stages": ["初稿", "定稿"], "line": "handbook-desk", "ref": "tasks.md#H01"},
+  {"task": "H02", "stage": "初稿", "stages": ["初稿", "定稿"], "line": "handbook-desk", "ref": "tasks.md#H02"},
+  {"task": "E01", "stage": "筹备", "stages": ["筹备", "举办"], "line": "events-desk", "ref": "tasks.md#E01"},
+  {"task": "S01", "stage": "调研", "stages": ["调研", "改造"], "line": "space-desk", "ref": "tasks.md#S01"},
+  {"task": "C01", "stage": "整理", "stages": ["整理"], "line": "catalog-desk", "ref": "tasks.md#C01"}
+ ],
+ "dispatches": [
+  {"id": "job-w01-1", "task": "W01", "stage": "实现", "line": "web-desk", "time": "2031-03-10T02:00:00Z", "obligations": ["loan.period", "loan.reminder"], "ref": "control:jobs:job-w01-1"},
+  {"id": "job-w01-2", "task": "W01", "stage": "实现", "line": "web-desk", "time": "2031-03-13T02:00:00Z", "obligations": ["loan.period", "loan.reminder"], "ref": "control:jobs:job-w01-2"},
+  {"id": "job-w02-1", "task": "W02", "stage": "实现", "line": "web-desk", "time": "2031-03-14T02:00:00Z", "obligations": ["loan.period", "loan.reminder"], "ref": "control:jobs:job-w02-1"},
+  {"id": "job-h01-1", "task": "H01", "stage": "初稿", "line": "handbook-desk", "time": "2031-03-15T02:00:00Z", "obligations": ["room.advance"], "ref": "control:jobs:job-h01-1"},
+  {"id": "job-h02-1", "task": "H02", "stage": "初稿", "line": "handbook-desk", "time": "2031-03-16T02:00:00Z", "obligations": ["room.capacity"], "ref": "control:jobs:job-h02-1"},
+  {"id": "job-e01-1", "task": "E01", "stage": "筹备", "line": "events-desk", "time": "2031-03-17T02:00:00Z", "obligations": ["event.signup"], "ref": "control:jobs:job-e01-1"}
+ ],
+ "reports": [
+  {"id": "rep-w01-1", "dispatch": "job-w01-1", "commit": "1111111111111111111111111111111111111111", "time": "2031-03-11T02:00:00Z", "obligations": ["loan.period", "loan.reminder"], "ref": "control:reports:rep-w01-1"},
+  {"id": "rep-w01-2", "dispatch": "job-w01-2", "commit": "2222222222222222222222222222222222222222", "time": "2031-03-14T02:00:00Z", "obligations": ["loan.period", "loan.reminder"], "ref": "control:reports:rep-w01-2"},
+  {"id": "rep-w02-1", "dispatch": "job-w02-1", "commit": "3333333333333333333333333333333333333333", "time": "2031-03-15T02:00:00Z", "obligations": ["loan.period"], "ref": "control:reports:rep-w02-1"},
+  {"id": "rep-h01-1", "dispatch": "job-h01-1", "commit": "4444444444444444444444444444444444444444", "time": "2031-03-16T02:00:00Z", "obligations": ["room.advance"], "ref": "control:reports:rep-h01-1"}
+ ],
+ "processing": [
+  {"report": "rep-w01-1", "outcome": "returned", "time": "2031-03-12T02:00:00Z", "ref": "control:report_processing:rep-w01-1"}
+ ],
+ "acceptances": [
+  {"task": "W01", "stage": "实现", "commit": "2222222222222222222222222222222222222222", "verdict": "通过", "round": 2, "time": "2031-03-15T02:00:00Z", "ref": "reviews.json#W01-2"},
+  {"task": "W02", "stage": "实现", "commit": "3333333333333333333333333333333333333333", "verdict": "不通过", "round": 1, "time": "2031-03-16T02:00:00Z", "ref": "reviews.json#W02-1"}
+ ],
+ "obligations": [],
+ "open_questions": [
+  {"id": "q-s01-noise", "task": "S01", "time": "2031-03-18T02:00:00Z", "answered": false, "ref": "questions.jsonl#q-s01-noise"}
+ ],
+ "stops": [
+  {"scope": "events-desk", "words": "先停一下，等场地确认。", "time": "2031-03-18T02:00:00Z", "released": false, "ref": "control:controls:events-desk"},
+  {"scope": "handbook-desk", "words": "暂停。", "time": "2031-03-12T02:00:00Z", "released": true, "ref": "control:history:7"}
+ ],
+ "baseline": [
+  {"task": "S01", "stage": "调研", "line": "space-desk", "status": "已派未回", "refs": ["notes/space-survey.md#current"], "uncommitted": [], "claims_vs_records": [], "open_decisions": ["阅览区是否隔音"], "surveyed_at": "2031-03-09T02:00:00Z", "confirmed": false, "ref": "progress-baseline.json#S01"}
+ ],
+ "commits": {
+  "1111111111111111111111111111111111111111": true,
+  "2222222222222222222222222222222222222222": true,
+  "3333333333333333333333333333333333333333": true,
+  "4444444444444444444444444444444444444444": true
+ }
+}

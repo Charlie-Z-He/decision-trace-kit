@@ -1,5 +1,6 @@
 """示例演练：提交裁定 → 入账对账 → 派工前匹配 → 随单附件 → 回报带相关性判定 → 统计表
-→ 办理登记（领取、接管代次、封单后才可发送、附件读回）→ 停工接缝。
+→ 办理登记（领取、接管代次、封单后才可发送、附件读回）→ 正式条款一路（两路都成功、失败照发、
+无标签拒绝起单）→ 停工接缝。
 
 不依赖任何模型或网络：匹配那一步用确定性的假匹配器（dtk.matcher.FakeMatcher）。
 用法（在仓库根目录）：
@@ -108,7 +109,7 @@ def step_dispatch(cfg, root, order, package, report_feedback, received_at, out):
     m = Match(cfg, root, order)
     signal = m.start(1)
     say("  请求已写出", Path(signal["request"]).relative_to(root).as_posix(), "；字节", Path(signal["request"]).stat().st_size)
-    bundle = m.run_matcher(1, FakeMatcher())
+    bundle = m.run_matcher(1, FakeMatcher(), clause_matcher=FakeMatcher(must_min=2, maybe_min=1))
     attachment = obj(bundle["file"])
     sel = attachment["selection"]
     hist = attachment["receipt_history"]
@@ -144,7 +145,9 @@ def step_dispatch(cfg, root, order, package, report_feedback, received_at, out):
                 submitted_maybe=hist["submitted_maybe"], resolved_must=sel["secretary_must"],
                 required=must, filtered=attachment["filtered"], notes=attachment["receipt_history"]["notes"],
                 first_screen=attachment["first_screen"], rejected=rejected, accepted=accepted, duplicate=again,
-                attachment_sha256=bundle["sha256"])
+                attachment_sha256=bundle["sha256"], clause_matching=bundle.get("clause_matching"),
+                order_by=[(r["origin"], r["grade"]) for r in attachment["required_reading"]],
+                ungraded=[c["anchor"] for c in sealed.get("ungraded_clauses", [])])
 
 
 def step_score(cfg, root, order, answer):
@@ -180,12 +183,14 @@ def step_handling(cfg, root, out):
     say(f"  {h.secretary} 领取，代次 {first['generation']}")
     second = h.takeover(key, "desk-coordinator", digest, "首办人超时未交")
     say(f"  desk-coordinator 接管，代次 {second['generation']}")
-    result = out / "handling-result.json"
+    result, clause_result = out / "handling-result.json", out / "handling-clauses.json"
     FakeMatcher().run(sig["request"], result)
-    payload = result.read_bytes()
-    late = h.submit(key, h.secretary, digest, first["generation"], payload)
+    FakeMatcher(must_min=2, maybe_min=1).run(sig["clause_request"], clause_result)
+    payload, clause_payload = result.read_bytes(), clause_result.read_bytes()
+    late = h.submit(key, h.secretary, digest, first["generation"], payload, clause_payload=clause_payload)
     say("  原领取人按旧代次交结果：", "已采用" if late["adopted"] else "不采用（记为迟到结果）")
-    adopted = h.submit(key, "desk-coordinator", digest, second["generation"], payload)
+    # 两路一次交回；提交了几路只由传入的参数决定。
+    adopted = h.submit(key, "desk-coordinator", digest, second["generation"], payload, clause_payload=clause_payload)
     bundle = m.finish(1, accepted=h.result(key))
     say("  接管人交结果：", "已采用" if adopted["adopted"] else "不采用", "；附件", bundle["matching"])
     draft_env = obj(job / "draft.json")["envelope"]
@@ -211,6 +216,55 @@ def step_handling(cfg, root, out):
                 adopted=adopted["adopted"], events=[e["kind"] for e in h.events(order)],
                 unsealed=unsealed, tampered=tampered, sealed_ok=verified["attachment"] == bundle["sha256"],
                 read_back=back["sha256"] == bundle["sha256"])
+
+
+class GarbageMatcher(FakeMatcher):
+    """只用于演练正式条款一路失败：写一个不是 JSON 的结果。"""
+
+    def run(self, request_path, result_path):
+        publish(Path(result_path), b"not json\n")
+
+
+def step_clauses(cfg, root):
+    """正式条款一路的另外两种情况：这一路两次都失败照发并在首屏标明；工作包没有可用标签时拒绝起单。"""
+    say("\n== 4c. 正式条款一路：失败照发、无标签拒绝起单 ==")
+    order = "H01-003"
+    job = root / "jobs" / order
+    publish(job / "draft.json", data(dict(sequence=1, envelope=dict(
+        id=order, task="H01", line="volunteer-d", instruction="手册补一节活动室人数上限。"))))
+    publish(job / "package.json", data(dict(id=order, task="H01", deliverable="handbook", domain="space",
+                                            goal="手册写明活动室容量", decision="人数上限",
+                                            topics=["活动室预约", "容量"], paths=["handbook/rooms.md"])))
+    m = Match(cfg, root, order)
+    first = m.start(1)
+    retry = m.run_matcher(1, FakeMatcher(must_min=2, maybe_min=1), clause_matcher=GarbageMatcher())
+    say(f"  首轮正式条款结果不是 JSON：重跑第 {retry['attempt']} 次，只跑 {retry['routes']}；"
+        f"请求字节相同：{retry['clause_request_sha256'] == first['clause_request_sha256']}")
+    bundle = m.run_matcher(2, FakeMatcher(must_min=2, maybe_min=1), clause_matcher=GarbageMatcher())
+    attachment = obj(bundle["file"])
+    say("  重跑仍失败：", bundle["clause_matching"], "；可发送：", bundle["eligible_for_send"])
+    for line in attachment["first_screen"].splitlines()[:2]:
+        say("    " + line)
+    sealed = m.seal()
+    failed = dict(retry_routes=retry["routes"], same_request=retry["clause_request_sha256"] == first["clause_request_sha256"],
+                  clause_matching=bundle["clause_matching"], eligible=bundle["eligible_for_send"],
+                  flagged="正式条款匹配待办" in attachment["first_screen"],
+                  lookup_read=attachment["clause_selection"]["lookup"]["read"],
+                  origins=sorted({r["origin"] for r in attachment["required_reading"]}),
+                  sealed=Path(sealed["file"]).exists(), ungraded=sealed["ungraded_clauses"])
+    order = "H01-004"
+    job = root / "jobs" / order
+    publish(job / "draft.json", data(dict(sequence=1, envelope=dict(
+        id=order, task="H01", line="volunteer-d", instruction="给前台换一盏台灯。"))))
+    publish(job / "package.json", data(dict(id=order, task="H01", deliverable="handbook", paths=[],
+                                            topics=["给前台换一盏台灯"], goal="前台照明")))
+    try:
+        Match(cfg, root, order).start(1)
+        raise AssertionError("没有可用标签的工作包被起单")
+    except ValueError as err:
+        refused = str(err)
+    say("  无标签拒绝起单：", refused[:40] + "…；未留下请求目录：", not (job / "run-1").exists())
+    return dict(failed=failed, no_tags=refused, no_tags_left_files=(job / "run-1").exists())
 
 
 def step_stop(cfg, root):
@@ -263,8 +317,9 @@ def run(out):
     }
     scores = {k: step_score(cfg, root, k, v) for k, v in answers.items()}
     handled = step_handling(cfg, root, out)
+    clause_cases = step_clauses(cfg, root)
     stopped = step_stop(cfg, root)
-    result = dict(refused_unconfirmed_new=refused, ledger=led, synced=n, dispatch=[w, h], handling=handled,
+    result = dict(refused_unconfirmed_new=refused, ledger=led, synced=n, dispatch=[w, h], handling=handled, clauses=clause_cases,
                   table=str(table),
                   table_sha256=sha(table.read_bytes()), reviews=rows,
                   scores={k: {f: v[f] for f in ("required", "secretary_found", "union_found", "attachment_found",

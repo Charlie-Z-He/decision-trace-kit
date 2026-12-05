@@ -1,0 +1,131 @@
+{
+ "version": "example-v1",
+ "tags": [
+  {
+   "id": "d.website",
+   "class": "交付物",
+   "name": "图书室网站",
+   "includes": "网站上的页面与功能",
+   "excludes": "纸质材料",
+   "synonyms": []
+  },
+  {
+   "id": "d.handbook",
+   "class": "交付物",
+   "name": "志愿者手册",
+   "includes": "手册正文与附录",
+   "excludes": "网站",
+   "synonyms": []
+  },
+  {
+   "id": "m.loans-page",
+   "class": "模块或目录",
+   "name": "借阅页面",
+   "includes": "网站借阅相关页面",
+   "excludes": "书目页",
+   "synonyms": [
+    "借阅详情页"
+   ],
+   "paths": [
+    "site/loans/**"
+   ]
+  },
+  {
+   "id": "m.rooms-chapter",
+   "class": "模块或目录",
+   "name": "手册活动室章节",
+   "includes": "手册里讲活动室的一章",
+   "excludes": "活动报名章节",
+   "synonyms": [],
+   "paths": [
+    "handbook/rooms.md"
+   ]
+  },
+  {
+   "id": "c.loan-period",
+   "class": "概念",
+   "name": "借期",
+   "includes": "借书可以借多久",
+   "excludes": "逾期处理",
+   "synonyms": [
+    "借阅期限",
+    "借书期限"
+   ],
+   "related": [
+    "c.renewal"
+   ]
+  },
+  {
+   "id": "c.renewal",
+   "class": "概念",
+   "name": "续借",
+   "includes": "延长借期的规则与入口",
+   "excludes": "首次借期",
+   "synonyms": [
+    "续借次数"
+   ]
+  },
+  {
+   "id": "c.reminder",
+   "class": "概念",
+   "name": "到期提醒",
+   "includes": "到期前后给读者的提醒与通知",
+   "excludes": "活动通知",
+   "synonyms": [
+    "提醒",
+    "逾期通知"
+   ]
+  },
+  {
+   "id": "c.room-booking",
+   "class": "概念",
+   "name": "活动室预约",
+   "includes": "活动室怎么约、何时约",
+   "excludes": "活动报名",
+   "synonyms": [
+    "预约活动室",
+    "活动室"
+   ]
+  },
+  {
+   "id": "c.capacity",
+   "class": "概念",
+   "name": "容量",
+   "includes": "场地人数上限",
+   "excludes": "馆藏数量",
+   "synonyms": [
+    "人数上限"
+   ]
+  },
+  {
+   "id": "c.event-signup",
+   "class": "概念",
+   "name": "活动报名",
+   "includes": "馆内活动的报名规则",
+   "excludes": "活动室预约",
+   "synonyms": [
+    "报名"
+   ]
+  },
+  {
+   "id": "c.bib-info",
+   "class": "概念",
+   "name": "书目信息",
+   "includes": "书目页上展示的图书信息",
+   "excludes": "借阅记录",
+   "synonyms": [
+    "ISBN"
+   ]
+  },
+  {
+   "id": "c.accessibility",
+   "class": "概念",
+   "name": "无障碍",
+   "includes": "读屏、对比度等可访问性要求",
+   "excludes": "实体场地无障碍设施",
+   "synonyms": [
+    "屏幕阅读器"
+   ]
+  }
+ ]
+}

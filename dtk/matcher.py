@@ -5,7 +5,8 @@
 脚本随后逐个核对编号、剔除坏编号、套用登记的沿革并生成附件——匹配器的输出不直接给工作线看。
 
 内置两种：
-- FakeMatcher：确定性词面打分，无模型、无网络，供示例演练和测试；它在换说法的题上会漏，
+- FakeMatcher：确定性词面打分，无模型、无网络，供示例演练和测试；认得近期裁定与正式条款两种请求；
+  它在换说法的题上会漏，
   不能代表真实效果（见 docs/zh-CN/design-notes.md）。
 - CommandMatcher：调用外部命令，把请求文件路径和结果文件路径传给它；接真实小模型走这里，
   示例见 examples/matchers/anthropic_messages.py。
@@ -16,6 +17,7 @@ import subprocess
 from pathlib import Path
 
 from .catalog import parse_request
+from .clause_route import FIELDS as CLAUSE_FIELDS
 from .terms import terms
 from .util import data, publish
 
@@ -43,6 +45,8 @@ class FakeMatcher(Matcher):
         self.limit = limit
 
     def match(self, request_text):
+        if CLAUSE_FIELDS in request_text:
+            return self.match_clauses(request_text)
         req = parse_request(request_text)
         p = req["package"] or {}
         query = set(terms(" ".join([p.get("goal", ""), p.get("decision", ""), *p.get("topics", []),
@@ -52,6 +56,24 @@ class FakeMatcher(Matcher):
             body = set(terms(" ".join((row["title"], row["question"], row["answer"]))))
             scored.append((len(query & body), row["id"]))
         scored.sort(key=lambda x: (-x[0], x[1]))
+        must = [k for n, k in scored if n >= self.must_min][:self.limit]
+        maybe = [k for n, k in scored if self.maybe_min <= n < self.must_min][:self.limit]
+        return {"must": must, "maybe": maybe}
+
+
+    def match_clauses(self, request_text):
+        """正式条款读取请求：清单是“工作包”行之后、字段说明行之下的制表符分隔行，第一栏为编号。"""
+        package, rows, listing = {}, [], False
+        for line in request_text.splitlines():
+            if line.startswith("工作包 ") and not package:
+                package = json.loads(line[len("工作包 "):])
+            elif line.startswith(CLAUSE_FIELDS):
+                listing = True
+            elif listing and line.strip():
+                rows.append(line.split("\t"))
+        query = set(terms(" ".join([package.get("goal", ""), package.get("decision", ""),
+                                    *package.get("topics", []), *package.get("paths", [])])))
+        scored = sorted(((len(query & set(terms(" ".join(r[2:])))), r[0]) for r in rows), key=lambda x: (-x[0], x[1]))
         must = [k for n, k in scored if n >= self.must_min][:self.limit]
         maybe = [k for n, k in scored if self.maybe_min <= n < self.must_min][:self.limit]
         return {"must": must, "maybe": maybe}

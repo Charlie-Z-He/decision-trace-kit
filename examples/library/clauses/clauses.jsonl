@@ -1,0 +1,9 @@
+{"anchor": "rules/lending.md#rule-loan-standard", "domain": "lending", "title": "标准借期", "scope": "所有外借图书", "state": "C", "points": [{"state": "C", "text": "普通图书借期 21 天"}, {"state": "C", "text": "可续借一次，续借 14 天"}], "successors": []}
+{"anchor": "rules/lending.md#rule-renew-online", "domain": "lending", "title": "网上续借", "scope": "网站借阅详情页", "state": "C", "points": [{"state": "C", "text": "借阅详情页提供续借按钮"}, {"state": "C", "text": "已逾期的图书不能在网上续借"}], "successors": []}
+{"anchor": "rules/lending.md#rule-overdue-notice", "domain": "lending", "title": "逾期通知", "scope": "逾期未还的图书", "state": "C", "points": [{"state": "C", "text": "逾期第 1 天发通知，不收费"}], "successors": []}
+{"anchor": "rules/catalog.md#rule-isbn-display", "domain": "catalog", "title": "书目页显示 ISBN", "scope": "网站书目页", "state": "B", "points": [{"state": "B", "text": "书目页显示 ISBN 与馆藏位置"}], "successors": []}
+{"anchor": "rules/catalog.md#rule-screen-reader", "domain": "catalog", "title": "网站无障碍", "scope": "全部网页", "state": "C", "points": [{"state": "C", "text": "所有网页须支持屏幕阅读器"}], "successors": []}
+{"anchor": "rules/space.md#rule-room-capacity", "domain": "space", "title": "活动室容量", "scope": "活动室", "state": "C", "points": [{"state": "C", "text": "活动室最多 20 人"}], "successors": []}
+{"anchor": "rules/space.md#rule-room-walkin", "domain": "space", "title": "活动室预约（旧）", "scope": "活动室", "state": "S", "points": [{"state": "S", "text": "活动室当天到前台登记即可"}], "successors": ["rules/space.md#rule-room-advance"]}
+{"anchor": "rules/space.md#rule-room-advance", "domain": "space", "title": "活动室提前预约", "scope": "活动室", "state": "C", "points": [{"state": "C", "text": "活动室须提前一天预约"}], "successors": []}
+{"anchor": "rules/events.md#rule-signup-close", "domain": "events", "title": "活动报名截止", "scope": "馆内活动", "state": "C", "points": [{"state": "C", "text": "活动报名截止于开始前 24 小时"}], "successors": []}

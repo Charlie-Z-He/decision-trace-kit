@@ -6,6 +6,8 @@
 - 原件号格式取自收件约定（与 intake 相同）。
 - 原项目正式版起：附件读取拆成 read_attachment()，附件带 dispatch_id 时须与本单一致；
   新增 read_back()（原 match_attachment_read.py），供工作线复读附件并留回执。
+- 正式条款一路：每条必读带 origin（近期裁定／正式条款）与 grade（封单时的主次），
+  统计表另按来源 × 主次分列，缺件按来源计。
 
 判定只进统计：一次“不相关”不改变裁定效力、取代关系、检索权重或必读范围。
 """
@@ -22,12 +24,15 @@ from .util import atomic, publish, strict_object
 
 LABELS = ("用上了", "相关但没改变做法", "不相关")
 SOURCES = ("秘书", "脚本", "两者都有")
-ID = re.compile(r"[0-9]{8}T[0-9]{6}Z-[\w.-]+-[a-fA-F0-9]{8}")
+# 原件号，或正式条款锚（形如 <路径>#<编号>）。
+ID = re.compile(r"[0-9]{8}T[0-9]{6}Z-[\w.-]+-[a-fA-F0-9]{8}|[\w./-]+#[\w-]+")
+ORIGINS = ("近期裁定", "正式条款")
+GRADES = ("主要", "次要", "未分级")
 
 
 def ids(values, field):
     if not isinstance(values, list) or not all(isinstance(x, str) and ID.fullmatch(x) for x in values):
-        raise ValueError(field + " 须为原件号数组")
+        raise ValueError(field + " 须为原件号或条款锚数组")
     if len(set(values)) != len(values):
         raise ValueError(field + " 存在重复原件号")
     return set(values)
@@ -111,14 +116,24 @@ def capture(dispatch, report, evidence_roots):
     bundle, digest = read_attachment(dispatch, evidence_roots)
     rated, maybe, missing = validate(report.get("relevance"), bundle)
     secret = set(bundle["selection"].get("secretary_must", bundle["selection"]["must"]))
-    # 经登记后继转入的原件也由脚本给出；以真正展示的片段为准。
-    script = set(bundle.get("script_ids", [])) | {r["anchor"] for r in bundle["current"]}
+    # 经登记后继转入的原件也由脚本给出；以真正展示的片段为准。由正式条款更正关系转入的收件同样是脚本给出的。
+    script = set(bundle.get("script_ids", [])) | {r["anchor"] for r in bundle["current"]} | set(bundle.get("relation_ids", []))
+    clauses = set(bundle.get("clause_selection", {}).get("must", []))
+    entries = {r["anchor"]: r for r in bundle["required_reading"]}
     items = []
     for anchor, label in sorted(rated.items()):
-        if anchor not in secret | script:
-            raise ValueError("派工附件缺少必读来源")
-        source = "两者都有" if anchor in secret & script else "秘书" if anchor in secret else "脚本"
-        items.append(dict(anchor=anchor, label=label, source=source))
+        # 来源与主次取封单时固化在附件里的值，不随旁表后来的改动回写。
+        origin = entries[anchor].get("origin", "近期裁定")
+        grade = entries[anchor].get("grade", "未分级")
+        if origin == "正式条款":
+            if anchor not in clauses:
+                raise ValueError("派工附件缺少必读来源")
+            source = "秘书"
+        else:
+            if anchor not in secret | script:
+                raise ValueError("派工附件缺少必读来源")
+            source = "两者都有" if anchor in secret & script else "秘书" if anchor in secret else "脚本"
+        items.append(dict(anchor=anchor, label=label, source=source, origin=origin, grade=grade))
     return dict(order=dispatch["id"], report=report["id"], task=dispatch["task"], line=dispatch["line"],
                 attachment=digest, items=items, maybe_used=maybe, missing=missing, **bundle["matching_metadata"])
 
@@ -161,6 +176,22 @@ def stats(rows):
     return [sum(labels.values()), *(labels[k] for k in LABELS),
             sum(len(r["missing"]) for r in rows), sum(len(r["maybe_used"]) for r in rows),
             *(sources[k] for k in SOURCES)]
+
+
+def origin_of(anchor):
+    return "正式条款" if "#" in anchor else "近期裁定"
+
+
+def split(rows):
+    """按 来源 × 主次 计必读与三值判定；旧附件没有这两栏时记为近期裁定、未分级。"""
+    groups = {}
+    for r in rows:
+        for item in r["items"]:
+            key = (item.get("origin", origin_of(item["anchor"])), item.get("grade", "未分级"))
+            c = groups.setdefault(key, [0, 0, 0, 0])
+            c[0] += 1
+            c[1 + LABELS.index(item["label"])] += 1
+    return dict(sorted(groups.items(), key=lambda kv: (ORIGINS.index(kv[0][0]), GRADES.index(kv[0][1]))))
 
 
 def table(columns, rows):
@@ -208,6 +239,15 @@ def render(rows):
         diff = f"{100 * (now[3] / now[0] - prior[3] / prior[0]):+.1f}" if now[0] and prior[0] else "—"
         comparison.append([version, week, len(series), ratio(now[3], now[0]), ratio(prior[3], prior[0]), diff])
     out += table(["指令版本", "最近收件周", "有回报周数", "最近不相关占比", "此前不相关占比", "差（百分点）"], comparison)
+    out += ["", "## 按来源与主次合计", ""]
+    out += table(["来源", "主次", "必读", "用上了", "相关但没改变做法", "不相关", "用上了占比"],
+                 [[o, g, *c, ratio(c[1], c[0])] for (o, g), c in split(rows).items()])
+    out += ["", "## 逐单按来源与主次", ""]
+    out += table(["派工单", "来源", "主次", "必读", "用上了", "相关但没改变做法", "不相关"],
+                 [[r["order"], o, g, *c] for r in rows for (o, g), c in split([r]).items()])
+    out += ["", "## 缺件按来源", ""]
+    gaps = Counter(origin_of(a) for r in rows for a in r["missing"])
+    out += table(["来源", "缺件"], [[o, gaps[o]] for o in ORIGINS])
     out += ["", "## 缺件待核实（重复提及优先）", ""]
     out += table(["缺件原号", "提及单数", "派工单"], [[a, len(g), "、".join(g)]
                                               for a, g in sorted(missing.items(), key=lambda x: (-len(x[1]), x[0]))])

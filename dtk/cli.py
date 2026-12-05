@@ -217,7 +217,11 @@ def cmd_dispatch(cfg, a):
         elif a.action == "takeover":
             result = handling.takeover(key, actor, digest, a.reason)
         else:
-            receipt = handling.submit(key, actor, digest, a.generation, a.result.read_bytes())
+            if not a.result and not a.clause_result:
+                raise ValueError("须提交至少一路结果（--result 和/或 --clause-result）")
+            receipt = handling.submit(key, actor, digest, a.generation,
+                                      a.result.read_bytes() if a.result else None,
+                                      clause_payload=a.clause_result.read_bytes() if a.clause_result else None)
             result = receipt | ({"projection": m.finish(a.attempt, accepted=handling.result(key))}
                                 if receipt["adopted"] else {})
     elif handling is not None and a.action == "finish":
@@ -236,6 +240,29 @@ def cmd_dispatch(cfg, a):
     else:
         result = getattr(m, a.action)(a.attempt)
     print(json.dumps(result, ensure_ascii=False))
+
+
+def cmd_clauses(cfg, a):
+    from . import clauses
+    from .catalog import Catalog
+    if not clauses.enabled(cfg):
+        raise ValueError("配置未设 clauses.dir，没有启用正式条款一路")
+    if a.action == "check":
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            sources = Catalog(cfg, tmp).sources
+        result = clauses.check(cfg, sources)
+        print(json.dumps(result, ensure_ascii=False, indent=1))
+        if result["relation_problems"]:
+            sys.exit(1)
+        return
+    pack = json.loads(Path(a.package).read_bytes())
+    snap = clauses.snapshot(cfg)
+    res, ranked, listed, tags, source, cov = clauses.lookup(cfg, pack, snap)
+    print(json.dumps(dict(package_tags=tags, tag_source=source, offered=len(listed), standing=res["standing"],
+                          must=[e["anchor"] for e in res["must"]], maybe=[e["anchor"] for e in res["maybe"]],
+                          beyond_top=len(ranked[cfg["clauses"]["top"]:]), uncovered=cov["by_domain"]),
+                     ensure_ascii=False, indent=1))
 
 
 def cmd_review(cfg, a):
@@ -409,11 +436,17 @@ def parser():
     c.add_argument("--actor", help="办理登记模式：承办人")
     c.add_argument("--reason", default="", help="takeover：接管原因")
     c.add_argument("--generation", type=int, default=0, help="submit：领取时拿到的代次")
-    c.add_argument("--result", type=Path, help="submit：本代结果文件")
+    c.add_argument("--result", type=Path, help="submit：近期裁定一路本代结果文件")
+    c.add_argument("--clause-result", type=Path, help="submit：正式条款一路本代结果文件（与 --result 同一次提交）")
     c.add_argument("--dispatch", type=Path, help="verify/read-back：最终派工单")
     c.add_argument("--evidence-root", action="append", help="verify/read-back：允许的附件目录，可重复")
     c.add_argument("--out", type=Path, help="read-back：读回回执路径")
     c.set_defaults(run=cmd_dispatch)
+
+    c = sub.add_parser("clauses", help="正式条款一路：check 校验条款数据与更正关系；preview 看工作包查表结果")
+    c.add_argument("action", choices=("check", "preview"))
+    c.add_argument("--package", type=Path, help="preview：工作包 JSON")
+    c.set_defaults(run=cmd_clauses)
 
     c = sub.add_parser("review", help="事后相关性：receive 入账；table 出统计表")
     c.add_argument("action", choices=("receive", "table"))

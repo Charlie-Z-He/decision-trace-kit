@@ -1,0 +1,8 @@
+{"anchor": "rules/lending.md#rule-loan-standard", "tags": ["c.loan-period", "c.renewal"], "basis": "普通图书借期 21 天"}
+{"anchor": "rules/lending.md#rule-renew-online", "tags": ["c.renewal", "m.loans-page"], "basis": "借阅详情页提供续借按钮"}
+{"anchor": "rules/lending.md#rule-overdue-notice", "tags": ["c.reminder", "c.loan-period"], "basis": "逾期第 1 天发通知"}
+{"anchor": "rules/catalog.md#rule-isbn-display", "tags": ["c.bib-info"], "basis": "书目页显示 ISBN"}
+{"anchor": "rules/catalog.md#rule-screen-reader", "tags": ["d.website", "c.accessibility"], "basis": "所有网页须支持屏幕阅读器"}
+{"anchor": "rules/space.md#rule-room-capacity", "tags": ["c.capacity", "c.room-booking"], "basis": "活动室最多 20 人"}
+{"anchor": "rules/space.md#rule-room-advance", "tags": ["c.room-booking", "m.rooms-chapter"], "basis": "活动室须提前一天预约"}
+{"anchor": "rules/events.md#rule-signup-close", "tags": ["c.event-signup"], "basis": "活动报名截止于开始前 24 小时"}

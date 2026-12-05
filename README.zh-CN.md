@@ -47,14 +47,16 @@ sync：机械编目录（标题、所答问题、答复、领域）      人读�
 ```powershell
 git clone <本仓库> decision-trace-kit
 cd decision-trace-kit
-python -B examples/library/drill.py
+python examples/library/drill.py
 ```
 
-演练在一个新的临时目录里跑完整条链：提交 5 条虚构裁定和 1 个未决问题 → 对账（指出一段三项要求的原话只登记了两项）→ 演示拦截开关 → 机械编目录 → 两张派工单的匹配、随单附件和首屏（一张演示局部改用与补充，一张演示完全取代）→ 两份回报（先交一份缺判的被退回）→ 统计表 → 按示例答案评分 → 办理登记（领取、接管代次 1→2、旧代次结果不采用、封单前送发被拒、封单后校验通过、工作线读回附件）→ 正式条款一路（首屏里条款与收件并列、办理登记模式下两路结果一次交回、条款一路两次失败仍照发并标明待办、没有可用标签的工作包在写出任何文件前被拒）→ 停工接缝。
+演练在一个新的临时目录里跑完整条链：提交 5 条虚构裁定和 1 个未决问题 → 对账（指出一段三项要求的原话只登记了两项）→ 演示拦截开关 → 机械编目录 → 两张派工单的匹配、随单附件和首屏（一张演示局部改用与补充，一张演示完全取代）→ 两份回报（先交一份缺判的被退回）→ 统计表 → 按示例答案评分 → 办理登记（领取、接管代次 1→2、旧代次结果不采用、封单前送发被拒、封单后校验通过、工作线读回附件）→ 停工接缝。
+
+演练还包含正式条款一路：首屏里条款与收件并列、办理登记模式下两路结果一次交回、条款一路两次失败仍照发并标明待办、没有可用标签的工作包在写出任何文件前被拒。
 
 控制台不是 UTF-8 时（例如中文 Windows 上的 Git Bash）中文输出可能乱码，设 `PYTHONUTF8=1` 或用 `python -X utf8` 运行。环境要求（Python 版本、硬链接、交接目录不得在 Git 工作树内等）见英文 README 的 Requirements 一节。不需要模型或网络。
 
-跑测试（90 项）：
+跑测试：
 
 ```powershell
 python -B -m unittest discover -s tests
@@ -85,7 +87,7 @@ python -m dtk --config dtk.json ledger check
 
 | 文档 | 内容 |
 |---|---|
-| [docs/zh-CN/concepts.md](docs/zh-CN/concepts.md) | 收件与原话片段、义务与豁免、覆盖、次要与未决、取代关系、适用范围、两档匹配、随单附件与首屏、事后相关性、留出题盲测、孤儿检查、拦截开关、正式条款一路、机制概念与证据复核 |
+| [docs/zh-CN/concepts.md](docs/zh-CN/concepts.md) | 收件与原话片段、义务与豁免、覆盖、次要与未决、取代关系、适用范围、两档匹配、随单附件与首屏、事后相关性、留出题盲测、孤儿检查、拦截开关 |
 | [docs/zh-CN/progress-view.md](docs/zh-CN/progress-view.md) | 进度视图：记录格式、状态怎样派生、A1–A9 检查、规则表 |
 | [docs/zh-CN/integration-guide.md](docs/zh-CN/integration-guide.md) | 配置逐项说明、目录约定、每个命令、怎样接进自己的派工流程、怎样接真实小模型 |
 | [docs/zh-CN/design-notes.md](docs/zh-CN/design-notes.md) | 为什么这样设计，原项目实测数字，走不通的路 |

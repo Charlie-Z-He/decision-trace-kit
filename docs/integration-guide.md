@@ -168,11 +168,14 @@ When `handling.secretary` is set, dispatch runs in **handling ledger mode** (the
 | `dispatch status --root R [--order O]` | List unclaimed requests, or the status of each attempt of one order |
 | `dispatch claim --root R --order O [--actor primary-handler]` | Claim by the primary handler; returns the generation; refused if someone already holds it or it is already done |
 | `dispatch takeover --root R --order O --actor fallback-handler --reason "…"` | A fallback handler takes over by stating a reason; the generation goes up by one and the earlier claim is recorded as "撤销" (revoked) |
-| `dispatch submit --root R --order O --actor A --generation G --result result.json [--clause-result clauses.json]` | Submit the result for this generation (with the formal-clause route on, both routes' results go in the same submission; at least one is required); if the actor is not the current holder or the generation does not match, it is recorded as "迟到结果" (stale result) and not adopted; once adopted, the attachment is generated immediately |
+| `dispatch submit --root R --order O --actor A --generation G --result result.json` | Submit the result for this generation; if the actor is not the current holder or the generation does not match, it is recorded as "迟到结果" (stale result) and not adopted; once adopted, the attachment is generated immediately |
+| `dispatch submit … [--result result.json] --clause-result clauses.json` | With the formal-clause route on: submit both routes' results for this generation in the same submission (at least one of `--result` and `--clause-result` is required) |
 | `dispatch finish --root R --order O` | Replay the attachment projection from the result already adopted in the handling database (for crash recovery) |
 | `dispatch verify --root R --order O [--dispatch …] [--evidence-root …]` | Pre-send check: the body must match the seal registration, and the attachment must be readable, belong to this order and have matching complete |
 
-`jobs/O/draft.json` looks like `{"sequence":1,"envelope":{"id":O,"task":T,"line":L,"instruction":"…"}}`; `jobs/O/package.json` looks like `{"id":O,"task":T,"deliverable":X,"domain"?:D,"paths":[…],"topics":[…],"goal":"…"}`. Any other fields in `envelope` are kept as they are. With the formal-clause route on, `package.json` may also carry `"tags":[…]` (vocabulary IDs), and the job folder gains `run-N/clauses/` (the clause request, manifest and result), `clauses-N.json` (the clause route's verdict for attempt N), `adopted-N/` (in handling ledger mode, the raw bytes of the adopted results, the only place `finish` reads them from) and, when needed, `ungraded-clauses.json`.
+`jobs/O/draft.json` looks like `{"sequence":1,"envelope":{"id":O,"task":T,"line":L,"instruction":"…"}}`; `jobs/O/package.json` looks like `{"id":O,"task":T,"deliverable":X,"domain"?:D,"paths":[…],"topics":[…],"goal":"…"}`. Any other fields in `envelope` are kept as they are.
+
+With the formal-clause route on, `package.json` may also carry `"tags":[…]` (vocabulary IDs), and the job folder gains `run-N/clauses/` (the clause request, manifest and result), `clauses-N.json` (the clause route's verdict for attempt N), `adopted-N/` (in handling ledger mode, the raw bytes of the adopted results, the only place `finish` reads them from) and, when needed, `ungraded-clauses.json`.
 
 ### Reports and statistics
 

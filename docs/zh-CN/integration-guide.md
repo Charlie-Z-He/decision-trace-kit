@@ -168,11 +168,14 @@
 | `dispatch status --root R [--order O]` | 列未领取的请求，或某单各次尝试的状态 |
 | `dispatch claim --root R --order O [--actor 首办人]` | 首办人领取，返回代次；已有承办人或已办结则拒绝 |
 | `dispatch takeover --root R --order O --actor 后备人 --reason "…"` | 后备人写明原因接管，代次加一，原领取记“撤销” |
-| `dispatch submit --root R --order O --actor A --generation G --result 结果.json [--clause-result 条款结果.json]` | 交本代结果（启用正式条款一路时两路结果同一次提交，至少交一路）；不是当前承办人或代次不符记“迟到结果”、不采用；采用后立即生成附件 |
+| `dispatch submit --root R --order O --actor A --generation G --result 结果.json` | 交本代结果；不是当前承办人或代次不符记“迟到结果”、不采用；采用后立即生成附件 |
+| `dispatch submit … [--result 结果.json] --clause-result 条款结果.json` | 启用正式条款一路时：两路的本代结果同一次提交（`--result` 与 `--clause-result` 至少给一个） |
 | `dispatch finish --root R --order O` | 凭办理库里已采用的结果重放附件投影（崩溃恢复用） |
 | `dispatch verify --root R --order O [--dispatch …] [--evidence-root …]` | 发送前校验：正文须与封单登记一致，附件可读、属于本单、匹配完成 |
 
-`jobs/O/draft.json` 形如 `{"sequence":1,"envelope":{"id":O,"task":T,"line":L,"instruction":"…"}}`；`jobs/O/package.json` 形如 `{"id":O,"task":T,"deliverable":X,"domain"?:D,"paths":[…],"topics":[…],"goal":"…"}`。`envelope` 里其它字段原样保留。启用正式条款一路时，`package.json` 还可带 `"tags":[…]`（词表编号）；派工目录另有 `run-N/clauses/`（条款请求、清单与结果）、`clauses-N.json`（第 N 次正式条款一路结论）、`adopted-N/`（办理登记模式下已采用结果的原字节，`finish` 只从这里读）以及需要时的 `ungraded-clauses.json`。
+`jobs/O/draft.json` 形如 `{"sequence":1,"envelope":{"id":O,"task":T,"line":L,"instruction":"…"}}`；`jobs/O/package.json` 形如 `{"id":O,"task":T,"deliverable":X,"domain"?:D,"paths":[…],"topics":[…],"goal":"…"}`。`envelope` 里其它字段原样保留。
+
+启用正式条款一路时，`package.json` 还可带 `"tags":[…]`（词表编号）；派工目录另有 `run-N/clauses/`（条款请求、清单与结果）、`clauses-N.json`（第 N 次正式条款一路结论）、`adopted-N/`（办理登记模式下已采用结果的原字节，`finish` 只从这里读）以及需要时的 `ungraded-clauses.json`。
 
 ### 回报与统计
 

@@ -7,7 +7,7 @@ chat and AI agents carry out the work. It records every decision word for word a
 are dropped. Before each task is handed out, it gives the worker only the few decisions that apply,
 without pasting the whole history. You can check that it works with the 90 tests and a scripted
 end-to-end drill on a fictional project; both run offline with no model and no API key
-(`python -B -m unittest discover -s tests`, `python -B examples/library/drill.py`).
+(`python -B -m unittest discover -s tests`, `python examples/library/drill.py`).
 
 **Origin.** The kit was distilled from the coordination tooling of a private project in which
 several AI agents worked together. The code was written by AI models, working to the author's
@@ -35,7 +35,7 @@ The kit came out of a real project, and it addresses each problem separately:
 | Goal | What the kit does |
 |---|---|
 | Don't lose decisions | Every ruling is filed the moment it is made and recorded verbatim (question and answer). Coverage is checked **per sentence fragment of the original wording**, not "some document mentions it somewhere". Uncovered fragments, overdue open questions and ledger mismatches are reported. An optional per-domain switch blocks new work until the gaps are fixed. |
-| Find the one that matters | Before a task is dispatched, a **small model** reads a one-line-per-ruling catalog plus the task package. It returns two tiers of IDs: *must* and *maybe*. Scripts then drop invalid IDs and apply the **registered** supersede/narrow/supplement relations. They attach the exact wording and put only *must* items on a capped first screen (≤1,400 chars). An optional second route does the same for older rules already consolidated into clause documents, with its own caps. |
+| Find the one that matters | Before a task is dispatched, a **small model** reads a one-line-per-ruling catalog plus the task package. It returns two tiers of IDs: *must* and *maybe*. Scripts then drop invalid IDs and apply the **registered** supersede/narrow/supplement relations. They attach the exact wording and put only *must* items on a capped first screen (≤1,400 chars). |
 | Don't waste tokens | Indexing, deduplication, validation and ranking run locally in Python. The model reads only the catalog and what is actually shown. After the task, the worker labels each must-read ruling *used / relevant but didn't change anything / not relevant*. Those labels go into **statistics only**, so you can measure over-fetching without letting a worker quietly weaken a rule. |
 
 The matching step can be swapped out. The included drill uses a deterministic fake matcher, so it
@@ -101,7 +101,7 @@ dispatch draft + task package ──dispatch start──▶ plain-text request (
 Requirements are listed in the next section. From the repository root:
 
 ```powershell
-python -B examples/library/drill.py
+python examples/library/drill.py
 ```
 
 The drill builds a fictional project, a small community library, in a fresh temporary directory
@@ -203,7 +203,7 @@ everything that was left out and the places where the source itself was still un
 
 | Document | Contents |
 |---|---|
-| [docs/concepts.md](docs/concepts.md) | Concepts: receipts and fragments, obligations and exemptions, coverage, minor and open items, supersede relations, scope, two-tier matching, attachment and first screen, after-the-fact relevance, held-out blind tests, orphan check, blocking switch, formal-clause route, mechanism concepts and evidence review |
+| [docs/concepts.md](docs/concepts.md) | Concepts: receipts and fragments, obligations and exemptions, coverage, minor and open items, supersede relations, scope, two-tier matching, attachment and first screen, after-the-fact relevance, held-out blind tests, orphan check, blocking switch |
 | [docs/progress-view.md](docs/progress-view.md) | Progress view: record format, how each status is derived, the A1–A9 checks, rule table |
 | [docs/integration-guide.md](docs/integration-guide.md) | Integration guide: every config field, directory layout, every command, wiring into your own dispatch flow, plugging in a real model |
 | [docs/design-notes.md](docs/design-notes.md) | Design trade-offs and measured lessons from the original project, including approaches that failed |

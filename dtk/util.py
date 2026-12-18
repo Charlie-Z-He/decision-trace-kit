@@ -5,8 +5,35 @@
 import hashlib
 import json
 import os
+import subprocess
 import tempfile
 from pathlib import Path
+
+
+# ---- 子进程：Windows 下一律不弹控制台窗口 ----
+# 没有控制台的进程（pythonw 起的常驻服务、钩子拉起的后台进程）再起 git 之类的控制台程序时，Windows 会为它新开
+# 一个控制台窗口，屏幕上闪一下。工具包里所有子进程都走下面几个函数。
+
+def hidden():
+    """Windows：CREATE_NO_WINDOW 加隐藏窗口的 STARTUPINFO；其他系统为空。"""
+    if os.name != "nt":
+        return {}
+    info = subprocess.STARTUPINFO()
+    info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    info.wShowWindow = 0            # SW_HIDE
+    return {"creationflags": subprocess.CREATE_NO_WINDOW, "startupinfo": info}
+
+
+def run(argv, **kw):
+    return subprocess.run(argv, **{**hidden(), **kw})
+
+
+def check_output(argv, **kw):
+    return subprocess.check_output(argv, **{**hidden(), **kw})
+
+
+def popen(argv, **kw):
+    return subprocess.Popen(argv, **{**hidden(), **kw})
 
 
 def digest(raw):

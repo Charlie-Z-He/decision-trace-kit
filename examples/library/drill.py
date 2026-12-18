@@ -287,7 +287,7 @@ def step_stop(cfg, root):
 def run(out):
     out = out.resolve()
     cfg, project = setup(out)
-    say("演练目录", out)
+    say("演练目录", out.name)
     refused = step_submit(cfg, project)
     led = step_ledger(cfg)
     say("\n== 2b. 文档维护方接件入账（receive --all-local），再机械编目录 ==")
@@ -308,7 +308,7 @@ def run(out):
     say("\n== 4. 统计表与评分 ==")
     table = out / "必须看事后相关性.md"
     rows = review.project(out / "review.sqlite", table)
-    say("  统计表", table, "；已收最终回报", rows, "单")
+    say("  统计表", table.name, "；已收最终回报", rows, "单")
     answers = {
         "W01-001": dict(must=[dict(anchor=R1, quote="借期一律 21 天"), dict(anchor=R2, quote="儿童绘本借期改为 14 天")],
                         optional=[dict(anchor=R3, quote="提醒只发邮件")], forbidden=[]),
@@ -326,7 +326,7 @@ def run(out):
                                                  "registered_replaced_must")} for k, v in scores.items()},
                   stop_gate=stopped)
     publish(out / "演练回执.json", data(result))
-    say("\n演练完成。回执：", out / "演练回执.json")
+    say("\n演练完成。回执：", "演练回执.json")
     return result
 
 

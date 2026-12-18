@@ -297,6 +297,45 @@ def cmd_search(cfg, a):
     print(json.dumps({"results": hits, "historySuggestions": history}, ensure_ascii=False, indent=2))
 
 
+def weights_arg(value):
+    """--weights：JSON 文本，或 @文件。"""
+    if not value:
+        return None
+    text = Path(value[1:]).read_text(encoding="utf-8") if value.startswith("@") else value
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise ValueError("--weights 须为 JSON 对象")
+    return data
+
+
+def cmd_fulltext(cfg, a):
+    from . import fulltext
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")   # 查询结果常含中文；Windows 控制台默认编码会出错
+    if a.action == "build":
+        out(fulltext.build(cfg, a.out, incremental=a.incremental))
+    elif a.action == "query":
+        text = " ".join(a.text or [])
+        if not text.strip():
+            raise ValueError("请给查询文本")
+        idx = fulltext.load_or_build(cfg, a.index, notice=lambda m: print(m, file=sys.stderr))
+        result = fulltext.query(idx, text, limit=a.limit, extra=a.extra, exclude=a.exclude, weights=weights_arg(a.weights))
+        if a.json:
+            print(json.dumps(result, ensure_ascii=False, indent=1))
+        else:
+            for i, r in enumerate(result["results"], 1):
+                mark = "（已取代→" + "、".join(x["key"] for x in r["successors"]) + "）" if r["superseded"] else ""
+                print(f"{i}. {r['path']} ｜{r['authority']}{mark} ｜{r['why']}")
+    elif a.action == "serve":
+        if not a.port_file:
+            raise ValueError("serve 须给 --port-file")
+        fulltext.serve(cfg, a.port_file, log=a.log)
+    elif a.action == "expand":
+        jobs = read_json(a.jobs)
+        result = fulltext.expand(cfg, jobs, matcher_spec=a.matcher, workdir=a.workdir, weights=weights_arg(a.weights))
+        out(result, a.out)
+
+
 def cmd_brief(cfg, a):
     from .brief import compact
     package = read_json(a.package) if a.package else None
@@ -472,6 +511,25 @@ def parser():
     c.add_argument("--literal", action="store_true")
     c.add_argument("--limit", type=int, default=5)
     c.set_defaults(run=cmd_search)
+
+    c = sub.add_parser("fulltext", help="全文小节检索（search 的扩展）：build 建索引；query 查；serve 常驻；expand 模型扩词后再查")
+    c.add_argument("action", choices=["build", "query", "serve", "expand"])
+    c.add_argument("text", nargs="*", help="query 的查询文本")
+    c.add_argument("--json", action="store_true")
+    c.add_argument("--incremental", action="store_true", help="build：只重切改动的文件（与全量结果一致）")
+    c.add_argument("--limit", "-n", type=int, default=None)
+    c.add_argument("--extra", action="append", default=[], help="附加检索词（可多次）")
+    c.add_argument("--exclude", action="append", default=[], help="排除的出处路径（可多次）")
+    c.add_argument("--index", type=Path, help="索引文件；默认取配置 fulltext.index")
+    c.add_argument("--weights", help="本次覆盖排名参数（JSON 或 @文件）：authority{级:权重}、aggregate{second,rest}、"
+                                     "hop、hop_from、superseded_weight、low_score、alias_share、name_boost、scope")
+    c.add_argument("--port-file", type=Path, help="serve：写入端口与令牌的文件")
+    c.add_argument("--log", type=Path, help="serve：日志文件")
+    c.add_argument("--jobs", type=Path, help="expand：[{id,text,exclude?}] 的 JSON 文件")
+    c.add_argument("--matcher", help="expand：匹配器（command:<模板>）；默认取配置 fulltext.expand.matcher")
+    c.add_argument("--workdir", type=Path, help="expand：请求与结果文件目录")
+    c.add_argument("--out", type=Path)
+    c.set_defaults(run=cmd_fulltext)
 
     c = sub.add_parser("brief", help="有上限的开工简报")
     c.add_argument("--task", required=True)

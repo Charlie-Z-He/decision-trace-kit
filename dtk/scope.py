@@ -24,7 +24,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from .util import dump, records
+from .util import check_output, dump, records, run
 
 FILES = ("sources.jsonl", "pending.jsonl", "pre-cutover-receipts.jsonl", "fragments.jsonl", "relations.jsonl",
          "concepts.json")
@@ -282,8 +282,8 @@ def observe(db, task, repo, base, head, anchors):
     for ref in (base, head):
         if len(ref) != 40 or any(c not in "0123456789abcdef" for c in ref):
             raise ValueError("需要完整提交")
-    subprocess.run(["git", "-C", str(repo), "merge-base", "--is-ancestor", base, head], check=True)
-    files = subprocess.check_output(["git", "-C", str(repo), "diff", "--name-only", "-z", base, head]).decode().split("\0")
+    run(["git", "-C", str(repo), "merge-base", "--is-ancestor", base, head], check=True)
+    files = check_output(["git", "-C", str(repo), "diff", "--name-only", "-z", base, head]).decode().split("\0")
     evidence = []
     for anchor in anchors:
         for key, in db.execute("SELECT id FROM origin WHERE anchor=?", (anchor,)):

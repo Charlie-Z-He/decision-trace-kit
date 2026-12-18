@@ -190,7 +190,9 @@ class Config:
 def load(path):
     path = Path(path)
     raw = json.loads(path.read_bytes().decode("utf-8-sig"))
-    return Config(raw, path.parent)
+    cfg = Config(raw, path.parent)
+    cfg.source = path.resolve()
+    return cfg
 
 
 def from_dict(data, base="."):

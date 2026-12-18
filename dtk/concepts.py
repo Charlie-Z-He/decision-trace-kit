@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from .util import file_hash
+from .util import check_output, file_hash
 
 
 def select(package, groups, *, replaced=None):
@@ -47,7 +47,7 @@ def actual_changes(repo, base, head, routes, rows):
     if not repo or not all(isinstance(x,str) and re.fullmatch("[0-9a-f]{40}",x) for x in (base,head)):
         return unavailable
     def git(*args):
-        return subprocess.check_output(["git","--no-optional-locks","-C",str(repo),*args],stderr=subprocess.PIPE)
+        return check_output(["git","--no-optional-locks","-C",str(repo),*args],stderr=subprocess.PIPE)
     try:
         for revision in (base,head):
             if git("cat-file","-t",revision).strip()!=b"commit":

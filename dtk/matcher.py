@@ -19,7 +19,7 @@ from pathlib import Path
 from .catalog import parse_request
 from .clause_route import FIELDS as CLAUSE_FIELDS
 from .terms import terms
-from .util import data, publish
+from .util import data, publish, run
 
 
 class Matcher:
@@ -45,6 +45,8 @@ class FakeMatcher(Matcher):
         self.limit = limit
 
     def match(self, request_text):
+        if request_text.lstrip().startswith("{") and '"fulltext-expand-v1"' in request_text:
+            return {}   # 全文扩词需要真模型；假匹配器不扩词（调用方按“无扩词”处理）
         if CLAUSE_FIELDS in request_text:
             return self.match_clauses(request_text)
         req = parse_request(request_text)
@@ -91,7 +93,7 @@ class CommandMatcher(Matcher):
         argv = [part.format(request=str(Path(request_path).resolve()), result=str(Path(result_path).resolve()))
                 for part in shlex.split(self.template, posix=True)]
         Path(result_path).parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(argv, check=True, timeout=self.timeout)
+        run(argv, check=True, timeout=self.timeout)
         if not Path(result_path).exists():
             return None   # 视为未完成，由派工流程补跑一次
         return json.loads(Path(result_path).read_bytes())

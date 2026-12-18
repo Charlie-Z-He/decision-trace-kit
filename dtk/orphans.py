@@ -27,12 +27,14 @@ import sys
 from pathlib import PurePosixPath
 from urllib.parse import unquote, urlsplit
 
+from .util import check_output, popen
+
 DOC_SUFFIXES = {".md", ".html", ".htm"}
 STATUSES = ("暂存", "试验", "已废弃")
 
 
 def git(repo, *args):
-    return subprocess.check_output(["git", "-C", str(repo), *args], stderr=subprocess.PIPE)
+    return check_output(["git", "-C", str(repo), *args], stderr=subprocess.PIPE)
 
 
 @lru_cache(maxsize=32)
@@ -265,7 +267,7 @@ def traverse(entry, target, resolve):
 
 @contextmanager
 def git_reader(repo, commit):
-    with subprocess.Popen(["git", "-C", str(repo), "cat-file", "--batch"], stdin=subprocess.PIPE,
+    with popen(["git", "-C", str(repo), "cat-file", "--batch"], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE) as p:
         def read(file):
             if "\n" in file or "\r" in file:

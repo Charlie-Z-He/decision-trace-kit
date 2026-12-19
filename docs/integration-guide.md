@@ -254,8 +254,8 @@ Some practices the original project verified:
 ## 8. Full-text search
 
 `search` looks only at the ruling list. `fulltext` cuts every Markdown file of a folder into sections
-(at `#`, `##` and `###` headings) and ranks them for a question. It needs only the `fulltext` part of the
-config; a complete small example is in the
+(at `#`, `##` and `###` headings) and ranks them for a question. Besides `schema` and `domains`, which every
+config has, it needs only the `fulltext` part; a complete small example is in the
 [README](../README.md#search-a-documentation-folder).
 
 ### Commands

@@ -250,7 +250,7 @@
 
 ## 8. 全文检索
 
-`search` 只查裁决清单。`fulltext` 把一个目录里的每个 Markdown 文件按 `#`、`##`、`###` 标题切成小节，再按问题排序。只需要配置里的 `fulltext` 一段；完整的小示例见 [README](../../README.zh-CN.md#检索一个文档目录)。
+`search` 只查裁决清单。`fulltext` 把一个目录里的每个 Markdown 文件按 `#`、`##`、`###` 标题切成小节，再按问题排序。除了每份配置都有的 `schema` 和 `domains`，只需要 `fulltext` 一段；完整的小示例见 [README](../../README.zh-CN.md#检索一个文档目录)。
 
 ### 命令
 

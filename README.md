@@ -5,7 +5,7 @@ English | [简体中文](README.zh-CN.md)
 decision-trace-kit is a stdlib-only Python toolkit for projects where a person makes decisions in
 chat and AI agents carry out the work. It records every decision word for word and checks that none
 are dropped. Before each task is handed out, it gives the worker only the few decisions that apply,
-without pasting the whole history. You can check that it works with the 90 tests and a scripted
+without pasting the whole history. You can check that it works with the 124 tests and a scripted
 end-to-end drill on a fictional project; both run offline with no model and no API key
 (`python -B -m unittest discover -s tests`, `python examples/library/drill.py`).
 
@@ -64,6 +64,29 @@ Three parts can be used on their own or added to the flow above. All three run w
   dispatch orders, reports, acceptances, stops and open questions, never from self-reports, and lists
   inconsistencies between the records (A1–A9). It reads no database and no git; you pass the records in.
   See [docs/progress-view.md](docs/progress-view.md).
+
+### Search and review helpers
+
+These four do not take part in dispatch either. They read your files and report; none of them selects,
+changes or deletes anything in your project. They need no model, except the optional `fulltext expand`.
+
+- **Full-text search** (`python -m dtk fulltext`). Cuts every Markdown file of a documentation folder
+  into sections and ranks them for a question, with the source path, the section heading and the matched
+  words. Superseded rulings rank lower and name their successor. The index can be rebuilt incrementally
+  or kept in memory by a local service. See
+  [integration guide §8](docs/integration-guide.md#8-full-text-search).
+- **Registry queries** (`dtk.assets`: `validate`, `find`, `impact`, `conflicts`). You declare which
+  implementation is current for each job in your code, what it needs and what it provides. The functions
+  check the declarations, look up the current implementation, list what a change reaches downstream, and
+  compare the declared versions with the ones you actually observed.
+  See [integration guide §9](docs/integration-guide.md#9-registry-queries-and-review-hints-library-api).
+- **Review hints and evidence** (`dtk.assets`: `candidate_notes`, `structure_hint`, `corpus_export`,
+  `coverage`). Notes on a change (an entry point gone or probably renamed, a stale registration, a file
+  grown large, a numbered copy of an existing file), text quoted by line from a fixed commit, and a
+  comparison of what is defined, what was seen running and what is registered. Hints only; they never block.
+- **Checkout inventory** (`dtk.worktrees.inventory`). Lists the Git worktrees of a repository and says,
+  for each one, why it still needs a look. There is no cleanup operation.
+  See [known limitations](docs/known-limitations.md#search-registry-and-checkout-helpers).
 
 ## How it fits together
 
@@ -127,6 +150,9 @@ and walks the whole chain:
   before any file is written.
 - It shows the stop gate.
 
+The console shows file names only. To choose where the files go, pass a new directory outside any Git
+worktree: `python examples/library/drill.py --out <new-dir>`.
+
 Run the tests:
 
 ```powershell
@@ -142,6 +168,50 @@ python -B -m dtk.progress --records examples/library/progress/records.json --out
 
 On a console that isn't UTF-8 (for example Git Bash on Chinese Windows, or a minimal Linux locale),
 Chinese output may look garbled. Set `PYTHONUTF8=1` or run `python -X utf8 …`.
+Set `PYTHONUTF8=1` for the tests as well in that case: one full-text test reads a subprocess's
+messages as UTF-8 and fails under another code page.
+
+### Search a documentation folder
+
+Full-text search works on its own, without rulings or a handoff directory. Put two small files in a new
+folder:
+
+```markdown
+<!-- corpus/guide/lending.md -->
+# Lending guide
+
+## Loan periods
+Books go out for 21 days. Picture books go out for 14 days. See [reminders](reminders.md).
+```
+
+```markdown
+<!-- corpus/guide/reminders.md -->
+# Reminders
+
+## Overdue notices
+Overdue notices are sent by email only, one week after the due date.
+```
+
+and a config next to `corpus/`, saved as `fulltext.json`:
+
+```json
+{
+  "schema": "dtk-config-v1",
+  "domains": ["lending"],
+  "fulltext": { "root": "corpus", "index": "cache/fulltext.pkl" }
+}
+```
+
+Then, with the repository root on `PYTHONPATH`:
+
+```powershell
+python -B -m dtk --config fulltext.json fulltext build
+python -B -m dtk --config fulltext.json fulltext query "overdue notices by email"
+python -B -m dtk --config fulltext.json fulltext build --incremental   # after editing the files
+```
+
+The query prints `1. guide/reminders.md ｜文档 ｜小节「Overdue notices」`: the path, its authority class
+(文档, "document", is the default) and the best section. Add `--json` for scores and matched words.
 
 ### Using it in your own project
 
@@ -162,7 +232,7 @@ python -m dtk --config dtk.json ledger check
    untested example that uses the official `anthropic` SDK.
 
 `python -m dtk --help` lists all commands: submit, receive, resolve, pending, witness-check, ledger,
-gate, relations, sync, scope, score, match, dispatch, clauses, review, orphans, search and brief.
+gate, relations, sync, scope, score, match, dispatch, clauses, review, orphans, search, fulltext and brief.
 The progress view has its own entry point, `python -m dtk.progress`.
 
 ## Requirements
@@ -176,6 +246,7 @@ The progress view has its own entry point, `python -m dtk.progress`.
     fallback is used when it is absent.
   - `anthropic`: only for `examples/matchers/anthropic_messages.py`.
 - **git** on `PATH` for the orphan-check and close-out tests.
+  The full-text, registry and worktree tests use it too.
 - **Hard links.** Fixed files are published with `os.link` inside the same directory, which gives
   atomic create-if-absent. File systems without hard links (FAT32/exFAT, some network shares) are
   not supported for the handoff, dispatch or output directories.
@@ -231,12 +302,16 @@ dtk/                 the toolkit (CLI: python -m dtk)
   score.py           scoring against fixed answers (strict / overlap, one-to-one)
   orphans.py         orphan modules and documents at a fixed commit
   search.py          ruling-list search
+  fulltext.py        full-text section search: build, query, local service, optional word expansion
+  assets.py          registry queries, review hints, quotes from a fixed commit (library API)
+  worktrees.py       read-only inventory of Git worktrees (library API)
   brief.py           capped start-of-task brief
   sync.py            mechanical catalog rows from received rulings
   prompts/dispatch-v4.txt  matcher instructions
   prompts/clause-reading-v2.txt  formal-clause reading instructions
 examples/library/    fictional example project and the drill
-examples/matchers/   example matcher using Claude Haiku 5.5 (the only file needing a third-party package)
+examples/matchers/   example matchers using Claude Haiku 5.5: anthropic_messages.py (the only file needing a
+                     third-party package) and claude_cli.py (through the Claude Code command line)
 tests/               unit and end-to-end tests (stdlib only)
 docs/                documentation (English); docs/zh-CN/ holds the Chinese originals
 ```

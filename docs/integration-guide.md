@@ -192,6 +192,7 @@ A report looks like `{"id":"…","dispatch_id":O,"final":true,"relevance":{"must
 |---|---|
 | `orphans --deliverable X --commit <full SHA> [--stdlib-markdown]` | List of orphan modules and documents |
 | `search "query" [--domain D] [--include-history]` | Search the ruling list (supersede chains jump automatically to the current clause) |
+| `fulltext build\|query\|serve\|expand` | Search whole documents by section; see [Full-text search](#8-full-text-search) |
 | `brief --task T [--line L] [--package package.json]` | Capped start-of-task brief; by default it first runs the blocking switch for the deliverable's domains; `--no-gate` skips this |
 
 The progress view has its own entry point and does not read `dtk.json`: `python -m dtk.progress --records records.json [--rules rules.json] [--out dir]`. See [Progress view](progress-view.md).
@@ -228,6 +229,10 @@ The matcher interface has a single contract: read a plain-text request and write
   ```
 
   `examples/matchers/anthropic_messages.py` uses the official Anthropic Python SDK to call `claude-haiku-5-5` (the background small model the original project finally chose was Haiku 5.5). The SDK reads credentials from the environment. On a refusal, a truncated reply, or a reply that is not JSON, it does not write the result file.
+  `examples/matchers/claude_cli.py {request} {result}` is a second example. It calls the same model through
+  the Claude Code command line and its login, so it needs no API key. It also understands the word-expansion
+  requests of section 8. `DTK_CLAUDE_BIN`, `DTK_CLAUDE_MODEL` and `DTK_CLAUDE_TIMEOUT` (seconds, 60) override
+  the program, the model and the time limit. Neither example is run against a real service by the tests.
 - **Python**: subclass `dtk.matcher.Matcher` and implement `match(request_text) -> dict`, or override `run(request_path, result_path)`, then call `Match.run_matcher(n, matcher)`.
 
 Some practices the original project verified:
@@ -245,3 +250,197 @@ Some practices the original project verified:
 3. Write known corrections, narrows and supplements into `receipt-relations.jsonl` and validate them with `relations --check`.
 4. Write a batch of task packages and reference answers, and keep part of them private with the question setter as held-out questions.
 5. Only after a domain's backlog is cleared and it passes the held-out questions should you consider turning on blocking for that domain.
+
+## 8. Full-text search
+
+`search` looks only at the ruling list. `fulltext` cuts every Markdown file of a folder into sections
+(at `#`, `##` and `###` headings) and ranks them for a question. It needs only the `fulltext` part of the
+config; a complete small example is in the
+[README](../README.md#search-a-documentation-folder).
+
+### Commands
+
+| Command | Purpose |
+|---|---|
+| `fulltext build [--out FILE]` | Build the index from scratch and print a summary |
+| `fulltext build --incremental` | Cut only the files that changed and recompute the global tables; the result equals a full build |
+| `fulltext query "text" [--json] [-n N]` | Print the best sources. `--extra WORD` adds a search word, `--exclude PATH` leaves a source out (both repeatable), `--index FILE` uses another index, `--weights JSON` or `--weights @file` changes the ranking for this call |
+| `fulltext serve --port-file FILE [--log FILE]` | Keep the index in memory and answer on `127.0.0.1` |
+| `fulltext expand --jobs FILE [--matcher SPEC] [--workdir DIR] [--out FILE]` | Let a small model suggest search words, then query again with them |
+
+`query` builds the index when it is missing, unreadable or from another version. It does **not** notice
+that your documents changed; run `build --incremental` after editing them.
+
+### Config (`fulltext.*`)
+
+| Key | Meaning | Default |
+|---|---|---|
+| `root` | Documentation folder, relative to the config file. In a Git repository only tracked files are read | None (required) |
+| `include` / `exclude` | Path prefixes to take in or leave out | All `.md` files / none |
+| `index` | Index file | `fulltext.pkl` in `paths.cache`, or `dtk-cache/` in the system temp directory |
+| `names` | Regular expressions for proper names such as job or shelf codes. They match exactly and are kept out of the fuzzy word search | `[]` |
+| `authority` | List of `{"match": regex, "label", "weight"}`; the first match gives a source its label and weight | `[]` |
+| `alias_pages` | Pages whose lines read `[Title](target.md) question? question?`; a listed question found in the query points to its target | `[]` |
+| `catalog` | A listing file; the paths it mentions form a subset that `scope` can select | None |
+| `roots` | More folders: `{"name","root","include","exclude","max_bytes"}` (glob patterns). Their sources are shown as `name:path`, and an excluded folder is never entered | `[]` |
+| `full_ratio`, `full_every` | When an incremental build falls back to a full one: share of changed files, number of incremental builds in a row | 0.2, 50 |
+| `watch_seconds`, `scan_seconds` | How often `serve` checks the main folder's commit and the other folders | 5, 60 |
+| `expand.matcher` | Matcher for `expand`, in the same form as `--matcher` | None |
+
+The ranking settings (`scope`, `aggregate`, `low_score`, `superseded_weight`, `hop`, `hop_from`,
+`alias_share`, `name_boost`, `ascii_min_len`, `ascii_stop`) are read at query time, so changing them needs
+no rebuild. Their defaults and meanings are listed at the top of `dtk/fulltext.py`. `scope` is `all`,
+`catalog` (listed documents plus rulings) or `catalog-docs` (listed documents only).
+
+If `paths.claims` and `paths.search_concepts` are set, the ruling list and its concept table are indexed too.
+
+### Reading a result
+
+With `--json` each result has `path`, `section`, `hits` (matched words), `authority`, `superseded`,
+`successors`, `why` and `score`. `why` names the reason: the best section, an everyday phrase, a proper
+name, or one hop along a link from a better result. The answer as a whole also carries `low_confidence`
+(best score under `low_score` and no name matched) and `novel` (phrases the documents never use). A small
+folder nearly always gives `low_confidence`, because the default threshold of 30 was set on a large one.
+
+### Local service
+
+`serve` writes its port and a random token to the port file and takes one JSON object per line. A minimal
+client:
+
+```python
+import json, socket
+
+def ask(port_file, **request):
+    with open(port_file, encoding="utf-8") as f:
+        info = json.load(f)
+    with socket.create_connection(("127.0.0.1", info["port"]), timeout=5) as s:
+        s.sendall((json.dumps({**request, "token": info["token"]}) + "\n").encode("utf-8"))
+        return json.loads(s.makefile(encoding="utf-8").readline())
+
+ask("serve.json", op="query", q="overdue notices", n=3)
+ask("serve.json", op="stop")
+```
+
+`op` is `query`, `status`, `df` (in how many sources given words occur) or `stop`. Only one service runs per
+port file; a second one exits. When the commit of `root` changes, the index is rebuilt in a subprocess while
+the old one keeps answering with `stale: true`.
+
+### Word expansion
+
+`expand` reads a job file such as `[{"id": "a", "text": "how long can I keep a book"}]`, sends at most eight
+texts in one request and searches again with the suggested words:
+
+```powershell
+python -B -m dtk --config fulltext.json fulltext expand --jobs jobs.json --matcher "command:python examples/matchers/claude_cli.py {request} {result}"
+```
+
+If the matcher fails, each job comes back with no words and the reason in `error`. The job texts, and the
+concept table if there is one, are sent to whatever the command calls.
+
+Tests: `python -B -m unittest discover -s tests -p test_fulltext.py` (25). Limits are listed under
+[known limitations](known-limitations.md#search-registry-and-checkout-helpers).
+
+## 9. Registry queries and review hints (library API)
+
+`dtk.assets` has no command line. You pass in a dictionary of declarations and, where needed, source texts;
+it returns plain data.
+
+### Declarations
+
+Each entry is one implementation, under an ID of your choice. `slot` is the job it does. At most one entry
+per slot may be `selected`.
+
+```python
+from dtk.assets import candidate_notes, conflicts, find, impact, validate
+
+rows = {
+    "due-v2": dict(slot="due-date", path="lending/due.py", entries=["due_date"], gives=["due"],
+                   version="2", state="selected", title="Due date rule"),
+    "notice": dict(slot="overdue-notice", path="lending/notice.py", entries=["send_notice"], needs=["due"],
+                   version="1", state="selected"),
+    "due-v1": dict(slot="due-date", path="lending/due_old.py", entries=["due_date"],
+                   version="1", state="retired", successor="due-v2"),
+}
+
+validate(rows)                                          # raises ValueError on a bad declaration
+find(rows, "due date")                                  # ['due-v2']
+impact(rows, "due-date")["downstream"]                  # ['notice']
+conflicts(rows, {"due-v2": "2", "notice": "0"})         # {'notice': ('1', '0')}
+```
+
+Required fields: `slot`, `path` (relative, with forward slashes), `version`, `state` and `entries` (functions
+or `Class.method`). Optional: `title`, `description`, `implementation`, `needs` and `gives` (contract names),
+`references` (`call:<id>:<entry>` for a direct call), `affects` (IDs reached in some other way) and
+`successor`. An entry with a successor, or in state `deprecated` or `retired`, is left out of lookups.
+
+- `find` returns the IDs whose fields contain every word of the query, the selected ones first.
+- `impact` takes an ID or a slot and follows `gives`/`needs`, `call:` references and `affects` downstream;
+  `edges` gives the reason for each step.
+- `conflicts` compares the declared versions with the ones you pass in and returns
+  `{id: (declared, observed)}`; an ID you pass no version for is reported with `None`.
+
+### Hints on a change
+
+```python
+before = {"lending/due.py": "def due_date(day):\n    return day + 21\n"}
+after  = {"lending/due.py": "def due_on(day):\n    return day + 21\n"}
+candidate_notes(rows, before, after)
+# [('lending/due.py', 'due_date', 'possible rename: due_on'), ('lending/due.py', 'due_on', 'new')]
+```
+
+Both mappings hold the complete text of each file. `candidate_notes` reports declared entries that are
+`missing` or were possibly renamed, entries that are `new`, and, if you pass `pins` (ID to SHA-256 of the
+file's UTF-8 text), a `stale pin`. `structure_hint(rows, before, after)` gives at most three notes: a file
+that grew past 800 lines (`large`), or a numbered sibling such as `due2.py` that nearly repeats a registered
+file of the same slot (`similar`). Files under `generated`, `frozen`, `vendor` or `archive` are skipped.
+
+If a check itself fails, for example on a syntax error, the result is `[("unchecked", "<error type>")]` and
+nothing is raised. Both functions read Python by default; pass `parser=` (or `languages=` for
+`structure_hint`) for other languages.
+
+### Evidence from a fixed commit
+
+```python
+from dtk.assets import corpus_export, coverage
+
+corpus_export(".", "HEAD", [("README.md", 1, 3)], radius=2)      # these lines, plus two on either side
+coverage({"lending/due.py": "def due_on(day):\n    return day + 21\n"},
+         [("lending/due.py", "due_on")], rows)
+```
+
+`corpus_export` reads from the commit, not from the working files, and returns the resolved commit ID with the
+text. Line ranges include both ends. `coverage` puts three lists side by side for each function: `defined` in
+the sources, `observed` in the calls you recorded yourself, and `registered` in the declarations.
+
+### Checkout inventory
+
+```python
+from dtk.worktrees import inventory
+
+for row in inventory(".", "HEAD", protected=["refs/heads/release/*"]):
+    print(row["status"], row["path"], row["reasons"])
+```
+
+Every worktree is `review` until you supply evidence that nobody uses it: `evidence={path: {"head": commit,
+"active": False, "running": False, "referenced": False}}`, with the path exactly as `inventory` returns it and
+the commit it is at now. It becomes `candidate` only if, in addition, it is not locked or protected, its
+commit is reachable from a branch or tag, and it holds no local changes or extra files. `synchronized` and
+`regenerable` are optional callbacks that let you accept a known rewrite or a cache file. `merged` tells you
+whether the commit is contained in `target`; it does not affect the status.
+
+Tests: `python -B -m unittest discover -s tests -p test_assets.py` (6).
+
+## 10. Background commands on Windows
+
+A process without a console that starts `git` or another console program makes Windows flash a window. All
+subprocesses of the kit go through `dtk.util.run`, `check_output` and `popen`, which take the arguments of
+the `subprocess` functions and hide that window; `hidden()` returns the options alone. On other systems they
+add nothing. Use them in your own hooks and resident services:
+
+```python
+from dtk.util import run
+
+run(["git", "--version"], check=True)
+```
+
+Test: `python -B -m unittest discover -s tests -p test_subprocess_hidden.py` (3, one of them Windows only).

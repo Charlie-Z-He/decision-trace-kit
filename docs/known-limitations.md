@@ -38,6 +38,42 @@ A probe answers "has this obligation been carried out in this fixed version?" Th
 - In handling ledger mode, when the matcher fails, `run_matcher` does not submit a result and only writes `matcher-error-N.json`; the host treats the order as incomplete once it is overdue. In the original project the secretary session dealt with this on its own, and there was no equivalent convenience entry point.
 - The exemption check and the reminder about where major rulings belong were split out of the original gate script; major rulings are now determined from the to-be-split ledger (the original script scanned the 【主要】 (major) heading sections in formal documents and the receipt directory).
 
+## Search, registry and checkout helpers
+
+Usage is in the integration guide, sections [8](integration-guide.md#8-full-text-search) and
+[9](integration-guide.md#9-registry-queries-and-review-hints-library-api).
+
+**Full-text search**
+
+- Markdown only. English is matched by whole words with no stemming, so "notice" does not find "notices".
+  Everyday phrases from alias pages and the concept table work only when they contain non-ASCII text
+  (they were made for Chinese), and need at least three characters.
+- Without `fulltext.index` or `paths.cache`, every project uses the same file in the system temp directory.
+  Set one of the two for each project.
+- The index is a Python pickle file. Load only index files you built yourself.
+- `serve` notices a change only through the Git commit of `root`, and only when `root` is the top folder of
+  the repository. With a subfolder, a folder outside Git, or uncommitted edits, run `build` yourself and
+  restart the service. Folders listed in `roots` that are not in Git are compared by file count, size and time.
+- Word expansion needs a matcher that understands the `fulltext-expand-v1` request. The built-in fake matcher
+  returns no words, and no real model was called in the tests.
+
+**Registry queries and review hints**
+
+- The declarations, the observed versions and the recorded calls all come from you. The functions do not
+  choose an implementation and do not check whether your evidence is true.
+- The built-in parser sees top-level Python functions and methods of top-level classes. Nested functions and
+  calls through variables are not found.
+- "Not observed" in `coverage` means only that your recording did not contain the call. It is no reason to
+  delete the function.
+
+**Checkout inventory**
+
+- Read-only: it has no operation to remove a worktree or a branch, and `candidate` is not a permission to do so.
+- It cannot tell whether a worktree is in use. Missing evidence, or evidence for another commit, keeps it
+  under `review`; a check that fails does the same.
+- If the list of worktrees or the target commit changes during the run, it raises `ValueError`; run it again.
+- Ignored files count as local content unless your `regenerable` callback accepts them.
+
 ## Places in the source still changing or in dispute (not decided here; the fixed commit is authoritative)
 
 - **Two sets of relations exist side by side**: fragment-level `relations.jsonl` (used by the scope index) and receipt-level `receipt_relation` (used by the attachment) each govern one layer, and the fixed commit did not unify them. Removing old items from the catalog looks only at fragment-level replace; attachment filtering looks at the receipt level. A receipt that has been replaced at the receipt level still appears in the catalog (the matcher can pick it, and the attachment then redirects to its successor).
@@ -54,4 +90,6 @@ A probe answers "has this obligation been carried out in this fixed version?" Th
 - Publishing fixed files depends on hard links within the same directory; FAT32/exFAT and some network shares do not support this.
 - The tests and the drill create handoff directories in the system temp directory; if the temp directory happens to be inside a Git worktree, the handoff directory check refuses it (point `TMP`/`TEMP` outside the worktree).
 - The tests for the orphan check and close-out backfill need `git` on the local machine.
+- The full-text, registry and worktree tests need `git` as well.
+- On Windows with a system code page other than UTF-8, set `PYTHONUTF8=1` before running the tests. Otherwise `test_cli_query_and_serve_rebuild_a_stale_index` fails, because it reads a subprocess's messages as UTF-8.
 - The bytes of the example receipts take part in SHA-256 verification, and `.gitattributes` turns off newline conversion for them; if you copy the repository by other means and the newlines change, the digests in the example `sources.jsonl` will not match.

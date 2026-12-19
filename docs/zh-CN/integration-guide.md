@@ -192,6 +192,7 @@
 |---|---|
 | `orphans --deliverable X --commit <完整 SHA> [--stdlib-markdown]` | 孤儿模块与文档清单 |
 | `search "问法" [--domain D] [--include-history]` | 裁决清单检索（取代链自动跳到现行条款） |
+| `fulltext build\|query\|serve\|expand` | 按小节检索整份文档，见[全文检索](#8-全文检索) |
 | `brief --task T [--line L] [--package 工作包.json]` | 有上限的开工简报；默认先对交付物领域跑拦截开关，`--no-gate` 跳过 |
 
 进度视图有独立入口，不读 `dtk.json`：`python -m dtk.progress --records 记录.json [--rules 规则表.json] [--out 目录]`。详见[进度视图](progress-view.md)。
@@ -228,6 +229,7 @@
   ```
 
   `examples/matchers/anthropic_messages.py` 用 Anthropic 官方 Python SDK 调 `claude-haiku-5-5`（原项目最终选定的后台小模型是 Haiku 5.5），凭据由 SDK 从环境读取；拒答、截断或回复不是 JSON 时不写结果文件。
+  另一个示例是 `examples/matchers/claude_cli.py {request} {result}`：经 Claude Code 命令行和它自己的登录调同一个模型，不需要 API key，也认得第 8 节的扩词请求。`DTK_CLAUDE_BIN`、`DTK_CLAUDE_MODEL`、`DTK_CLAUDE_TIMEOUT`（秒，默认 60）分别改程序、模型和时限。测试不会用这两个示例去连真实服务。
 - **Python**：继承 `dtk.matcher.Matcher` 实现 `match(request_text) -> dict`，或覆盖 `run(request_path, result_path)`，再调用 `Match.run_matcher(n, matcher)`。
 
 几条原项目验证过的做法：
@@ -245,3 +247,157 @@
 3. 已知的更正、局部改用、补充关系，写进 `receipt-relations.jsonl` 并用 `relations --check` 校验。
 4. 写一批工作包和标准答案，留一部分给出题人私存，作为留出题。
 5. 某领域积压清零、留出题达标后，再考虑对该领域开启拦截。
+
+## 8. 全文检索
+
+`search` 只查裁决清单。`fulltext` 把一个目录里的每个 Markdown 文件按 `#`、`##`、`###` 标题切成小节，再按问题排序。只需要配置里的 `fulltext` 一段；完整的小示例见 [README](../../README.zh-CN.md#检索一个文档目录)。
+
+### 命令
+
+| 命令 | 用途 |
+|---|---|
+| `fulltext build [--out 文件]` | 从头建索引，输出摘要 |
+| `fulltext build --incremental` | 只重切改动过的文件，全局表照常重算；结果与全量重建相同 |
+| `fulltext query "文字" [--json] [-n N]` | 列出最相关的来源。`--extra 词` 加检索词、`--exclude 路径` 排除某个来源（都可多次），`--index 文件` 换一份索引，`--weights JSON` 或 `--weights @文件` 只改这一次的排名 |
+| `fulltext serve --port-file 文件 [--log 文件]` | 把索引常驻内存，在 `127.0.0.1` 上应答 |
+| `fulltext expand --jobs 文件 [--matcher 匹配器] [--workdir 目录] [--out 文件]` | 让小模型给出检索词，再带着这些词查一遍 |
+
+索引缺失、读不了或版本不符时，`query` 会就地重建。但它**不会**发现文档已经改过；改完文档请运行 `build --incremental`。
+
+### 配置（`fulltext.*`）
+
+| 键 | 含义 | 默认 |
+|---|---|---|
+| `root` | 文档目录，相对配置文件。在 Git 仓库里只读已登记的文件 | 无（必填） |
+| `include` / `exclude` | 收入或排除的路径前缀 | 全部 `.md` / 无 |
+| `index` | 索引文件 | `paths.cache` 下的 `fulltext.pkl`；没设则在系统临时目录的 `dtk-cache/` |
+| `names` | 专名的正则，例如任务号、架位号。专名只做精确匹配，不进模糊词表 | `[]` |
+| `authority` | `{"match": 正则, "label", "weight"}` 列表，取第一条命中的，给来源定分级名和权重 | `[]` |
+| `alias_pages` | 问法页，每行形如 `[标题](目标.md) 问法？问法？`；查询里出现某个问法时指向它的目标 | `[]` |
+| `catalog` | 目录文件；文中提到的路径组成一个子集，可用 `scope` 只查它 | 无 |
+| `roots` | 另外的目录：`{"name","root","include","exclude","max_bytes"}`（通配写法）。来源显示为 `name:路径`，被排除的目录从不进入 | `[]` |
+| `full_ratio`、`full_every` | 增量重建何时改做全量：改动文件占比、连续增量次数 | 0.2、50 |
+| `watch_seconds`、`scan_seconds` | `serve` 多久查一次主目录的提交、多久查一次其它目录 | 5、60 |
+| `expand.matcher` | `expand` 用的匹配器，写法同 `--matcher` | 无 |
+
+排名参数（`scope`、`aggregate`、`low_score`、`superseded_weight`、`hop`、`hop_from`、`alias_share`、`name_boost`、`ascii_min_len`、`ascii_stop`）在查询时读取，改了不用重建索引；默认值和含义列在 `dtk/fulltext.py` 开头。`scope` 取 `all`、`catalog`（目录内文档加裁决条目）或 `catalog-docs`（只取目录内文档）。
+
+设了 `paths.claims` 和 `paths.search_concepts` 时，裁决清单及其问法概念表也一并收入索引。
+
+### 怎样读结果
+
+加 `--json` 时，每条结果有 `path`、`section`、`hits`（命中的词）、`authority`、`superseded`、`successors`、`why` 和 `score`。`why` 写明理由：最相关的小节、日常问法、专名，或是从更靠前的结果沿链接走了一步。整份答复另有 `low_confidence`（最高分低于 `low_score` 且没有专名命中）和 `novel`（文档里从没用过的说法）。默认门槛 30 是按大文档库定的，小目录几乎总是 `low_confidence`。
+
+### 本机服务
+
+`serve` 把端口和一个随机令牌写进端口文件，每行收一个 JSON 对象。最小的调用方：
+
+```python
+import json, socket
+
+def ask(port_file, **request):
+    with open(port_file, encoding="utf-8") as f:
+        info = json.load(f)
+    with socket.create_connection(("127.0.0.1", info["port"]), timeout=5) as s:
+        s.sendall((json.dumps({**request, "token": info["token"]}) + "\n").encode("utf-8"))
+        return json.loads(s.makefile(encoding="utf-8").readline())
+
+ask("serve.json", op="query", q="逾期提醒", n=3)
+ask("serve.json", op="stop")
+```
+
+`op` 可以是 `query`、`status`、`df`（给定的词出现在多少个来源里）或 `stop`。同一个端口文件只运行一个服务，后起的自行退出。`root` 的提交变了，就在子进程里重建索引；其间旧索引照常应答，并标 `stale: true`。
+
+### 模型扩词
+
+`expand` 读一个任务文件，例如 `[{"id": "a", "text": "书能借多久"}]`，一次请求最多送八段文字，再用模型给出的词重查：
+
+```powershell
+python -B -m dtk --config fulltext.json fulltext expand --jobs jobs.json --matcher "command:python examples/matchers/claude_cli.py {request} {result}"
+```
+
+匹配器失败时，每项都返回空词表，原因写在 `error` 里。任务文字（以及概念表，如果有）会交给这条命令所调用的服务。
+
+测试：`python -B -m unittest discover -s tests -p test_fulltext.py`（25 项）。限制见[已知限制](known-limitations.md#检索登记表与检出盘点)。
+
+## 9. 登记表查询与复核提示（库 API）
+
+`dtk.assets` 没有命令行入口。你把一份声明字典交给它，需要时再给源码文本，它返回普通数据。
+
+### 声明
+
+每个条目是一个实现，编号自定。`slot` 是它承担的工作；同一个 `slot` 最多一个条目为 `selected`。
+
+```python
+from dtk.assets import candidate_notes, conflicts, find, impact, validate
+
+rows = {
+    "due-v2": dict(slot="due-date", path="lending/due.py", entries=["due_date"], gives=["due"],
+                   version="2", state="selected", title="Due date rule"),
+    "notice": dict(slot="overdue-notice", path="lending/notice.py", entries=["send_notice"], needs=["due"],
+                   version="1", state="selected"),
+    "due-v1": dict(slot="due-date", path="lending/due_old.py", entries=["due_date"],
+                   version="1", state="retired", successor="due-v2"),
+}
+
+validate(rows)                                          # 声明有误时抛 ValueError
+find(rows, "due date")                                  # ['due-v2']
+impact(rows, "due-date")["downstream"]                  # ['notice']
+conflicts(rows, {"due-v2": "2", "notice": "0"})         # {'notice': ('1', '0')}
+```
+
+必填：`slot`、`path`（相对路径，用正斜杠）、`version`、`state`、`entries`（函数名或 `类.方法`）。可选：`title`、`description`、`implementation`、`needs` 与 `gives`（契约名）、`references`（直接调用写 `call:<编号>:<入口>`）、`affects`（以其它方式影响到的编号）、`successor`。有后继的条目，以及 `state` 为 `deprecated` 或 `retired` 的条目，不参与查询。
+
+- `find` 返回各字段合起来含有全部查询词的编号，`selected` 的排在前面。
+- `impact` 接受编号或 `slot`，沿 `gives`／`needs`、`call:` 引用和 `affects` 向下游走；`edges` 写明每一步的理由。
+- `conflicts` 把声明的版本与你传入的版本对照，返回 `{编号: (声明, 观察)}`；没传版本的编号也会列出，观察一栏为 `None`。
+
+### 对一次改动的提示
+
+```python
+before = {"lending/due.py": "def due_date(day):\n    return day + 21\n"}
+after  = {"lending/due.py": "def due_on(day):\n    return day + 21\n"}
+candidate_notes(rows, before, after)
+# [('lending/due.py', 'due_date', 'possible rename: due_on'), ('lending/due.py', 'due_on', 'new')]
+```
+
+两份映射里放的都是文件全文。`candidate_notes` 报告声明过的入口已消失（`missing`）或疑似更名（`possible rename`）、新出现的入口（`new`）；若传了 `pins`（编号 → 文件 UTF-8 文本的 SHA-256），还会报登记滞后（`stale pin`）。`structure_hint(rows, before, after)` 最多给三条：文件长到超过 800 行（`large`），或 `due2.py` 这类带编号的兄弟文件几乎照抄了同一 `slot` 下已登记的文件（`similar`）。`generated`、`frozen`、`vendor`、`archive` 目录下的文件跳过。
+
+检查本身失败时（例如语法错误）返回 `[("unchecked", "<错误类型>")]`，不抛异常。两个函数默认读 Python；其它语言传 `parser=`（`structure_hint` 用 `languages=`）。
+
+### 从固定提交取证
+
+```python
+from dtk.assets import corpus_export, coverage
+
+corpus_export(".", "HEAD", [("README.md", 1, 3)], radius=2)      # 这几行，外加前后各两行
+coverage({"lending/due.py": "def due_on(day):\n    return day + 21\n"},
+         [("lending/due.py", "due_on")], rows)
+```
+
+`corpus_export` 从提交里读，不读工作区文件，连同解析出的提交号一起返回；行号范围两端都含。`coverage` 对每个函数并列三栏：源码里是否定义（`defined`）、你自己记录的调用里是否出现（`observed`）、声明里是否登记（`registered`）。
+
+### 检出盘点
+
+```python
+from dtk.worktrees import inventory
+
+for row in inventory(".", "HEAD", protected=["refs/heads/release/*"]):
+    print(row["status"], row["path"], row["reasons"])
+```
+
+在你给出“没有人在用”的证据之前，每个工作树都是 `review`。证据写成 `evidence={路径: {"head": 提交, "active": False, "running": False, "referenced": False}}`，路径要与 `inventory` 返回的完全一致，提交是它当前所在的提交。此外还须没有锁定、不受保护、提交能从某个分支或标签到达、没有本地改动或多余文件，才会变成 `candidate`。`synchronized` 和 `regenerable` 是可选回调，用来放行已知的改写或缓存文件。`merged` 说明该提交是否已包含在 `target` 里，不影响状态。
+
+测试：`python -B -m unittest discover -s tests -p test_assets.py`（6 项）。
+
+## 10. Windows 上的后台命令
+
+没有控制台的进程再启动 `git` 这类控制台程序时，Windows 会闪出一个窗口。工具包的所有子进程都走 `dtk.util` 的 `run`、`check_output`、`popen`：参数与 `subprocess` 的同名函数相同，但会隐藏这个窗口；`hidden()` 只返回那几个选项。其他系统上不加任何东西。你自己的钩子和常驻服务也可以用：
+
+```python
+from dtk.util import run
+
+run(["git", "--version"], check=True)
+```
+
+测试：`python -B -m unittest discover -s tests -p test_subprocess_hidden.py`（3 项，其中一项只在 Windows 上跑）。

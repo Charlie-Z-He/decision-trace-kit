@@ -56,11 +56,15 @@ python examples/library/drill.py
 
 控制台不是 UTF-8 时（例如中文 Windows 上的 Git Bash）中文输出可能乱码，设 `PYTHONUTF8=1` 或用 `python -X utf8` 运行。环境要求（Python 版本、硬链接、交接目录不得在 Git 工作树内等）见英文 README 的 Requirements 一节。不需要模型或网络。
 
+控制台只显示文件名。想指定文件放在哪里，用 `--out` 给一个不在 Git 工作树内的新目录：`python examples/library/drill.py --out <新目录>`。
+
 跑测试：
 
 ```powershell
 python -B -m unittest discover -s tests
 ```
+
+共 124 项。系统代码页不是 UTF-8 时（例如中文 Windows），先设 `PYTHONUTF8=1`：有一项全文检索测试按 UTF-8 读子进程的提示，否则会失败。
 
 用虚构图书室的记录生成进度视图（写出 `progress.md` 与 `progress.json`）：
 
@@ -75,6 +79,46 @@ python -m dtk --config dtk.json submit --type ruling --line desk --domain lendin
 python -m dtk --config dtk.json ledger check
 ```
 
+### 检索一个文档目录
+
+全文检索可以单独用，不需要裁定，也不需要交接目录。在一个新目录里放两个小文件：
+
+```markdown
+<!-- corpus/guide/lending.md -->
+# 借阅守则
+
+## 借期
+图书借期 21 天，儿童绘本借期 14 天。见 [提醒](reminders.md)。
+```
+
+```markdown
+<!-- corpus/guide/reminders.md -->
+# 提醒
+
+## 逾期提醒
+逾期提醒只发邮件，到期一周后发出。
+```
+
+在 `corpus/` 旁边放一份配置，存为 `fulltext.json`：
+
+```json
+{
+  "schema": "dtk-config-v1",
+  "domains": ["lending"],
+  "fulltext": { "root": "corpus", "index": "cache/fulltext.pkl" }
+}
+```
+
+把仓库根目录加进 `PYTHONPATH`，然后：
+
+```powershell
+python -B -m dtk --config fulltext.json fulltext build
+python -B -m dtk --config fulltext.json fulltext query "逾期提醒发邮件吗"
+python -B -m dtk --config fulltext.json fulltext build --incremental   # 改过文件之后
+```
+
+查询输出 `1. guide/reminders.md ｜文档 ｜小节「逾期提醒」`：依次是路径、权威分级（默认叫“文档”）和最相关的小节。加 `--json` 可看分数和命中的词。
+
 ## 可选部分
 
 以下三部分可以单独用，也可以接进上面的流程，都不需要模型。
@@ -82,6 +126,15 @@ python -m dtk --config dtk.json ledger check
 - **正式条款一路**：收件记录的是裁定当时的原样；已经整理进条款文档的更早裁定不在收件目录里。设了 `clauses.dir`，每张派工单在同一次领取里多一份请求：脚本按标签查表（标签词表加邻接概念）给出候选条款，匹配器在独立的 must／maybe 名额内选，两路合成一份附件、一个首屏。两路分别重跑；条款一路仍失败时照发并标“正式条款匹配待办”，收件一路失败则同以前一样不放行。演练里都有。限制：召回取决于标签质量，工具包不带条款标注工具。见[概念第 13 节](docs/zh-CN/concepts.md#13-正式条款一路可选的第二路)。
 - **机制概念与证据复核**（`dtk.concepts`，库 API）：从项目自己的机制表里挑出本任务必须交的验收判据，作为必读附入；收尾时把每条判据判为已验证、已说明（不适用且写明理由）、已改动或待证。探针读数只有文件摘要相符、且开关两侧都有数值才算证明。没有命令行入口，机制表与证据由调用方提供。见[概念第 14 节](docs/zh-CN/concepts.md#14-机制概念与证据复核库-api)。
 - **进度视图**（`python -B -m dtk.progress`）：从派工单、回报、验收、停工和待决问题派生每个“任务＋阶段”的状态，不采信自报，并列出记录之间的不一致（A1–A9）。不读数据库、不调 git，记录由调用方交进来。见 [docs/zh-CN/progress-view.md](docs/zh-CN/progress-view.md)。
+
+### 检索与核对工具
+
+下面四样同样不参与派工。它们只读你的文件并给出报告，不替你选用、改动或删除项目里的任何东西。除可选的 `fulltext expand` 外都不需要模型。
+
+- **全文检索**（`python -m dtk fulltext`）：把文档目录里的每个 Markdown 文件按标题切成小节，按问题排序，给出来源路径、小节标题和命中的词；已取代的裁决降权并指明后继。索引可以增量重建，也可以由本机服务常驻内存。见[集成指南第 8 节](docs/zh-CN/integration-guide.md#8-全文检索)。
+- **登记表查询**（`dtk.assets` 的 `validate`、`find`、`impact`、`conflicts`）：由你声明代码里每项工作现行用哪个实现、它需要什么、提供什么；函数负责校验声明、查现行实现、列出一处改动会影响到哪些下游，并把声明的版本与你实际观察到的版本对照。见[集成指南第 9 节](docs/zh-CN/integration-guide.md#9-登记表查询与复核提示库-api)。
+- **复核提示与取证**（`dtk.assets` 的 `candidate_notes`、`structure_hint`、`corpus_export`、`coverage`）：对一次改动给提示（入口消失或疑似更名、登记滞后、文件变得过大、带编号的文件复制），从固定提交按行取原文，对照“定义了什么、实际跑到什么、登记了什么”。只提示，不拦截。
+- **检出盘点**（`dtk.worktrees.inventory`）：列出一个仓库的全部 Git 工作树，逐个说明为什么还需要人看一眼。没有清理操作。见[已知限制](docs/zh-CN/known-limitations.md#检索登记表与检出盘点)。
 
 ## 文档
 
@@ -115,12 +168,16 @@ dtk/                 工具包（命令行入口 python -m dtk）
   score.py           固定答案评分（严格／放宽，一对一）
   orphans.py         固定提交上的孤儿模块与文档
   search.py          裁决清单检索
+  fulltext.py        全文小节检索：建索引、查询、本机服务、可选的模型扩词
+  assets.py          登记表查询、复核提示、固定提交取原文（库 API）
+  worktrees.py       Git 工作树的只读盘点（库 API）
   brief.py           有上限的开工简报
   sync.py            把已收裁定机械编入目录
   prompts/dispatch-v4.txt  匹配指令
   prompts/clause-reading-v2.txt  正式条款读取指令
 examples/library/    虚构示例项目与演练脚本
-examples/matchers/   接 Claude Haiku 5.5 的匹配器示例（唯一需要第三方包的文件）
+examples/matchers/   接 Claude Haiku 5.5 的匹配器示例：anthropic_messages.py（唯一需要第三方包的文件）、
+                     claude_cli.py（经 Claude Code 命令行）
 tests/               单元与端到端测试（只用标准库）
 docs/                英文文档；docs/zh-CN/ 为中文原文
 ```
